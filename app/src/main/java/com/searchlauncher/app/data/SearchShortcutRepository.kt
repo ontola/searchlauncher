@@ -95,6 +95,9 @@ class SearchShortcutRepository(context: Context) {
       false
     }
 
+  /** True when the user removed this built-in shortcut, so it must not be offered as a fallback. */
+  fun isDismissed(id: String): Boolean = id in dismissedIds()
+
   private fun dismissedIds(): Set<String> =
     prefs.getStringSet(Prefs.SearchShortcuts.DISMISSED, null).orEmpty()
 
