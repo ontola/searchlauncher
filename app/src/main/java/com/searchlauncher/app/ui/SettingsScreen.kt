@@ -754,6 +754,9 @@ private fun KeyboardSettingsCard() {
   val numberRowEnabled by
     remember { KeyboardNumberRowPreference.flow(context) }
       .collectAsState(initial = KeyboardNumberRowPreference.cached(context))
+  val alwaysShown by
+    remember { KeyboardAlwaysShownPreference.flow(context) }
+      .collectAsState(initial = KeyboardAlwaysShownPreference.cached(context))
   val autocorrectEnabled by
     remember { context.dataStore.data.map { it[PreferencesKeys.SEARCH_AUTOCORRECT] ?: false } }
       .collectAsState(initial = false)
@@ -778,6 +781,26 @@ private fun KeyboardSettingsCard() {
           checked = builtInKeyboardEnabled,
           onCheckedChange = { enabled ->
             scope.launch { HomeKeyboardPreference.set(context, enabled) }
+          },
+        )
+      }
+
+      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+          Text("Always show keyboard", style = MaterialTheme.typography.bodyMedium)
+          Text(
+            "Turn off to keep home clear: the search bar sits at the bottom over your full " +
+              "wallpaper, and the keyboard appears when you tap it. Back hides it again.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(
+          checked = alwaysShown,
+          enabled = builtInKeyboardEnabled,
+          onCheckedChange = { enabled ->
+            scope.launch { KeyboardAlwaysShownPreference.set(context, enabled) }
           },
         )
       }
