@@ -1361,12 +1361,18 @@ class SearchRepository(private val context: Context) : BaseRepository() {
     withContext(Dispatchers.IO) {
       try {
         if (limit <= 0) return@withContext emptyList()
-        val shortcuts = searchShortcutDocuments
+        val app = context.applicationContext as? SearchLauncherApp
+        val configured = app?.searchShortcutRepository?.items?.value
+        // The index lags a removal until indexCustomShortcuts has run again, so a shortcut the user
+        // just removed in settings would otherwise keep being offered under every query.
+        val configuredIds = configured?.mapTo(HashSet()) { "search_${it.id}" }
+        val shortcuts =
+          if (configuredIds == null) searchShortcutDocuments
+          else searchShortcutDocuments.filter { it.id in configuredIds }
 
         val results =
           if (shortcuts.isEmpty()) {
-            val app = context.applicationContext as? SearchLauncherApp
-            val repoShortcuts = app?.searchShortcutRepository?.items?.value ?: emptyList()
+            val repoShortcuts = configured ?: emptyList()
             val sortedRepoShortcuts =
               SearchOptions.rankByUsage(repoShortcuts, { it.id }, { it.description }) { id ->
                 getGlobalUsageCount(SearchOptions.NAMESPACE, id)
@@ -2216,10 +2222,12 @@ class SearchRepository(private val context: Context) : BaseRepository() {
       }
 
     if (shortcut == null) {
-      // Fallback to defaults (e.g. for widgets shortcut if not in DB yet)
+      // Fallback to defaults (e.g. for widgets shortcut if not in DB yet), but not to one the user
+      // removed.
       shortcut =
         com.searchlauncher.app.data.DefaultShortcuts.searchShortcuts.find {
-          it.alias.equals(trigger, ignoreCase = true)
+          it.alias.equals(trigger, ignoreCase = true) &&
+            !app.searchShortcutRepository.isDismissed(it.id)
         }
     }
 
