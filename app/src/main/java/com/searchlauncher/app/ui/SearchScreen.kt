@@ -373,6 +373,9 @@ fun SearchScreen(
   val keyboardNumberRow by
     remember { KeyboardNumberRowPreference.flow(context) }
       .collectAsState(initial = KeyboardNumberRowPreference.cached(context))
+  val keyboardAlwaysShown by
+    remember { KeyboardAlwaysShownPreference.flow(context) }
+      .collectAsState(initial = KeyboardAlwaysShownPreference.cached(context))
   val separateQuickSettingsPref by
     remember { context.dataStore.data.map { it[PreferencesKeys.SEPARATE_QUICK_SETTINGS] } }
       .collectAsState(initial = null)
@@ -398,6 +401,10 @@ fun SearchScreen(
   val teachBackgroundSwipe = sidewaysSwipesPageWallpapers(gestureBindings)
   val useBuiltInKeyboard =
     builtInKeyboardEnabled && (!riseWithKeyboard || onOpenBrowserContext != null)
+  // Home only: the browser's search overlay opens to type, so its keys always come up.
+  val keyboardShowsOnTap = useBuiltInKeyboard && !keyboardAlwaysShown && !riseWithKeyboard
+  // Set by a tap on the search bar; cleared by Back, the home button and coming back to home.
+  var keyboardTapped by remember { mutableStateOf(false) }
 
   val defaultSearchEngineId by
     remember {
@@ -1277,7 +1284,7 @@ fun SearchScreen(
     searchFieldInteractionSource.interactions.collect { interaction ->
       if (interaction is androidx.compose.foundation.interaction.PressInteraction.Release) {
         focusRequester.requestFocus()
-        if (!useBuiltInKeyboard) Ime.show(view)
+        if (!useBuiltInKeyboard) Ime.show(view) else keyboardTapped = true
       }
     }
   }
@@ -1504,6 +1511,8 @@ fun SearchScreen(
       useBuiltInKeyboard = useBuiltInKeyboard,
       openingOverviewTab = openingTab && tabsOverviewRendered,
       inPip = inPip,
+      showOnTap = keyboardShowsOnTap,
+      tapped = keyboardTapped,
     )
   val builtInKeyboardHeight =
     com.searchlauncher.app.ui.components.builtInHomeKeyboardHeight(
@@ -1558,6 +1567,8 @@ fun SearchScreen(
    */
   val wallpaperBottomPadding =
     when {
+      // Resting home shows the whole wallpaper; the keys rise over it rather than resizing it.
+      keyboardShowsOnTap -> with(density) { navigationBarBottomPx.toDp() }
       useBuiltInKeyboard -> builtInKeyboardHeight + with(density) { navigationBarBottomPx.toDp() }
       riseWithKeyboard || isMultiWindow -> bottomPadding
       else -> with(density) { reservedKeyboardHeightPx.toDp() }
@@ -1674,8 +1685,10 @@ fun SearchScreen(
 
   // Back on home clears the search while keeping the built-in keyboard ready for another query.
   // Gated on isActive so Settings (an overlay on this still-composed screen) can handle Back.
+  // With "Always show keyboard" off, the same Back also puts the keys away again.
   BackHandler(enabled = isActive && builtInKeyboardVisible && !tabsOverviewOpen) {
     onQueryChange("")
+    keyboardTapped = false
   }
 
   // The overlay is its own activity: back has to finish it, not merely hide the keyboard. The
@@ -1691,6 +1704,9 @@ fun SearchScreen(
   LaunchedEffect(focusTrigger) {
     if (focusTrigger != 0L) {
       tabsOverviewOpen = false
+      // Arriving home rests without keys, unless it brings a query to finish ("widgets ", or a
+      // search restored on return).
+      keyboardTapped = query.isNotEmpty()
       openingTab = false
       // Including the browser, now that it is a screen of this composition rather than another
       // task the system would have switched away from. Without this, home left the page up and

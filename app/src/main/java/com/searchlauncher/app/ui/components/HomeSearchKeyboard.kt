@@ -115,12 +115,17 @@ data class KeyboardGoTarget(val icon: ImageBitmap?, val description: String)
  * Settings and the app list are overlays on a still-composed
  * [com.searchlauncher.app.ui.SearchScreen], so this must not depend on that screen being "active".
  * Tying visibility to activity made the keys and bar drop for the frames of the overlay fade.
+ *
+ * With [showOnTap] (the "Always show keyboard" setting turned off), the keys stay away until the
+ * search bar is tapped, which sets [tapped].
  */
 internal fun builtInHomeKeyboardVisible(
   useBuiltInKeyboard: Boolean,
   openingOverviewTab: Boolean,
   inPip: Boolean,
-): Boolean = useBuiltInKeyboard && !openingOverviewTab && !inPip
+  showOnTap: Boolean = false,
+  tapped: Boolean = false,
+): Boolean = useBuiltInKeyboard && !openingOverviewTab && !inPip && (!showOnTap || tapped)
 
 /** Home-only keyboard. Its parent owns the height so the search bar and keys land together. */
 @Composable
