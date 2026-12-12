@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.searchlauncher.app.SearchLauncherApp
+import com.searchlauncher.app.util.GeckoCrashService
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -76,6 +77,12 @@ internal class GeckoPage(
    */
   var notResponding: Boolean by mutableStateOf(false)
     private set
+
+  /**
+   * When drawing was restarted for the current stuck episode ([restartDrawing]), so that it is
+   * tried only once and a paint after it can be told apart from one that came by itself.
+   */
+  private var drawingRestartedAt: Long? = null
 
   /** The automatic Sentry report for the current stuck episode, linked from the user's report. */
   var hangEventId: String? = null
@@ -442,6 +449,14 @@ internal class GeckoPage(
   }
 
   private fun painted() {
+    val restartedAt = drawingRestartedAt
+    if (restartedAt != null && !notResponding) {
+      val after = (SystemClock.elapsedRealtime() - restartedAt) / 1000
+      BrowserReloadLog.record(activity, "page painted after restart", "after ${after}s")
+      PageHangReport.reportRecovered(
+        diagnostics(includeUrl = !privateMode) + ("painted_after_restart_s" to after.toString())
+      )
+    }
     awaitingPaint = false
     tab.pageDrawn = true
     if (notResponding) {
@@ -449,6 +464,31 @@ internal class GeckoPage(
     }
     notResponding = false
     hangEventId = null
+    drawingRestartedAt = null
+  }
+
+  /**
+   * First response to a page that stopped drawing: detach the view from the session and attach it
+   * again, which makes Gecko set up its compositor afresh, and wake the page's rendering. Reports
+   * showed pages that lost their paint mid-scroll and never composited again while everything else
+   * was fine, which is what a compositor that lost its surface (or its GPU process) looks like.
+   *
+   * Returns false when there is nothing to restart or it was already tried this episode; the caller
+   * then shows the not-responding bar straight away.
+   */
+  fun restartDrawing(): Boolean {
+    if (drawingRestartedAt != null || !awaitingPaint || closed || !session.isOpen) return false
+    val currentView = view ?: return false
+    drawingRestartedAt = SystemClock.elapsedRealtime()
+    android.util.Log.w("GeckoHang", "Page not painted after ${stuckSeconds()}s, restarting drawing")
+    BrowserReloadLog.record(activity, "restarting drawing", "after ${stuckSeconds()}s")
+    runCatching {
+      currentView.releaseSession()
+      currentView.setSession(session)
+      session.setActive(false)
+      session.setActive(shown)
+    }
+    return true
   }
 
   private fun stuckSeconds(): Long = (SystemClock.elapsedRealtime() - awaitingPaintSince) / 1000
@@ -457,7 +497,7 @@ internal class GeckoPage(
   fun markNotResponding() {
     if (notResponding || !awaitingPaint || closed) return
     notResponding = true
-    val details = diagnostics(includeUrl = false)
+    val details = diagnostics(includeUrl = !privateMode)
     android.util.Log.w("GeckoHang", "Page not painted: $details")
     BrowserReloadLog.record(activity, "page not responding", reloadContext())
     hangEventId = PageHangReport.reportAutomatically(details)
@@ -465,7 +505,7 @@ internal class GeckoPage(
 
   /**
    * What the page and its Gecko session are doing, for hang reports. The address is left out unless
-   * asked for: automatic reports carry only the host.
+   * asked for: automatic reports carry it except in private browsing, where only the host goes.
    */
   fun diagnostics(includeUrl: Boolean): Map<String, String> {
     val now = SystemClock.elapsedRealtime()
@@ -499,6 +539,8 @@ internal class GeckoPage(
       )
       put("preview", tab.snapshot?.let { "${it.width}x${it.height}" } ?: "none")
       put("gecko", org.mozilla.geckoview.BuildConfig.MOZILLA_VERSION)
+      put("drawing_restarted", (drawingRestartedAt != null).toString())
+      put("last_child_crash", GeckoCrashService.lastCrash(activity) ?: "none")
       put("context", reloadContext())
     }
   }
@@ -527,6 +569,7 @@ internal class GeckoPage(
     val generation = ++loadGeneration
     failedUrl = null
     error = null
+    drawingRestartedAt = null
     loading = true
     progress = 0
     if (Uri.parse(tab.url).host != Uri.parse(url).host) tab.favicon = null

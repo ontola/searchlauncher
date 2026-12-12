@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import com.searchlauncher.app.ui.PreferencesKeys
 import com.searchlauncher.app.ui.dataStore
+import com.searchlauncher.app.util.GeckoCrashService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -68,6 +69,8 @@ internal object GeckoEnvironment {
               .configFilePath("")
               .remoteDebuggingEnabled(false)
               .consoleOutput(true)
+              // Without a crash handler a dead GPU or content process left no trace anywhere.
+              .crashHandler(GeckoCrashService::class.java)
               .build(),
           )
           .also {

@@ -64,9 +64,9 @@ internal object PageHangReport {
   const val STUCK_WHILE_LOADING_AFTER_MS = 10_000L
 
   /**
-   * Sends a report without asking, like a crash report: only when crash reporting is on, and with
-   * the host rather than the page address. Returns the event id so a report the user sends after it
-   * can point to it.
+   * Sends a report without asking, like a crash report: only when crash reporting is on. It carries
+   * the page address (not in private browsing) so the page can be tried again. Returns the event id
+   * so a report the user sends after it can point to it.
    */
   fun reportAutomatically(details: Map<String, String>): String? {
     if (!Sentry.isEnabled()) return null
@@ -84,9 +84,31 @@ internal object PageHangReport {
       }
       .getOrNull()
   }
+
+  /**
+   * A page that drew again after [GeckoPage.restartDrawing]: tells us whether the restart helps.
+   */
+  fun reportRecovered(details: Map<String, String>) {
+    if (!Sentry.isEnabled()) return
+    runCatching {
+      val event =
+        SentryEvent().apply {
+          level = SentryLevel.INFO
+          message = Message().apply { message = "Page drew again after restarting its drawing" }
+          setTag("hang", "paint_recovered")
+          details.forEach { (key, value) -> setExtra(key, value) }
+          fingerprints = listOf("gecko-paint-recovered")
+        }
+      Sentry.captureEvent(event)
+    }
+  }
 }
 
-/** Starts the not-responding timer whenever [page] is on screen without a paint. */
+/**
+ * Starts the not-responding timer whenever [page] is on screen without a paint. Once it runs out
+ * the page's drawing is restarted once, and only if that does not bring a paint either is the page
+ * marked as not responding.
+ */
 @Composable
 internal fun WatchForStuckPaint(page: GeckoPage, suppressed: Boolean) {
   val waiting = page.shown && page.awaitingPaint && page.error == null && !suppressed
@@ -96,6 +118,7 @@ internal fun WatchForStuckPaint(page: GeckoPage, suppressed: Boolean) {
       if (page.loading) PageHangReport.STUCK_WHILE_LOADING_AFTER_MS
       else PageHangReport.STUCK_AFTER_MS
     )
+    if (page.restartDrawing()) delay(PageHangReport.STUCK_AFTER_MS)
     page.markNotResponding()
   }
 }
