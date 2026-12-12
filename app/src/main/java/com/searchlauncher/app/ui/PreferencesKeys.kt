@@ -58,6 +58,12 @@ object PreferencesKeys {
   val KEYBOARD_GESTURES = booleanPreferencesKey("keyboard_gestures")
   val BUILT_IN_KEYBOARD = booleanPreferencesKey("built_in_keyboard")
 
+  /**
+   * True (default): the built-in keyboard is always up on home. False: home rests with the search
+   * bar at the bottom and the keys rise when the bar is tapped.
+   */
+  val KEYBOARD_ALWAYS_SHOWN = booleanPreferencesKey("keyboard_always_shown")
+
   /** Adds a row of digits above the built-in keyboard's letters. Off by default. */
   val KEYBOARD_NUMBER_ROW = booleanPreferencesKey("keyboard_number_row")
 

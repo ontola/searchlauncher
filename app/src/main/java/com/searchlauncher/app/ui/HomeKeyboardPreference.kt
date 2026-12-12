@@ -45,6 +45,10 @@ open class CachedKeyboardPreference(
 object HomeKeyboardPreference :
   CachedKeyboardPreference(PreferencesKeys.BUILT_IN_KEYBOARD, "built_in_keyboard", true)
 
+/** Whether home keeps the built-in keyboard up, or waits for a tap on the search bar. */
+object KeyboardAlwaysShownPreference :
+  CachedKeyboardPreference(PreferencesKeys.KEYBOARD_ALWAYS_SHOWN, "keyboard_always_shown", true)
+
 /** Number row above the letters of the built-in keyboard. It makes the keyboard taller. */
 object KeyboardNumberRowPreference :
   CachedKeyboardPreference(PreferencesKeys.KEYBOARD_NUMBER_ROW, "keyboard_number_row", false)

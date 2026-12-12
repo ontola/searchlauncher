@@ -20,6 +20,32 @@ class HomeSearchKeyboardVisibilityTest {
   }
 
   @Test
+  fun showOnTapWaitsForTheSearchBarTap() {
+    assertFalse(
+      builtInHomeKeyboardVisible(true, openingOverviewTab = false, inPip = false, showOnTap = true)
+    )
+    assertTrue(
+      builtInHomeKeyboardVisible(
+        true,
+        openingOverviewTab = false,
+        inPip = false,
+        showOnTap = true,
+        tapped = true,
+      )
+    )
+    // A tap never brings the keys back while a tab is opening or in picture-in-picture.
+    assertFalse(
+      builtInHomeKeyboardVisible(
+        true,
+        openingOverviewTab = false,
+        inPip = true,
+        showOnTap = true,
+        tapped = true,
+      )
+    )
+  }
+
+  @Test
   fun numberRowGrowsKeyboardWithoutShrinkingLetters() {
     assertEquals(243.dp, builtInHomeKeyboardHeight(800, numberRow = false))
     assertEquals(292.dp, builtInHomeKeyboardHeight(800, numberRow = true))
