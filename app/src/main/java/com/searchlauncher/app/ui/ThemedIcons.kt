@@ -1,5 +1,6 @@
 package com.searchlauncher.app.ui
 
+import android.content.ComponentName
 import android.content.Context
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.ColorDrawable
@@ -14,7 +15,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import com.searchlauncher.app.data.SearchResult
+import com.searchlauncher.app.data.favoriteKey
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -57,33 +61,87 @@ object ThemedIcons {
   }
 }
 
+/** The current [IconStyle], following the settings. */
+@Composable
+fun rememberIconStyle(): IconStyle {
+  val context = LocalContext.current
+  val style by
+    remember { context.dataStore.data.map { IconStyle.from(it) }.distinctUntilChanged() }
+      .collectAsState(initial = IconStyle())
+  return style
+}
+
 /**
- * The icon to draw for [drawable], themed when the setting is on.
+ * The icon to draw for [drawable], restyled (themed or from an icon pack) when the settings ask.
  *
- * The untinted bitmap is produced synchronously so the row never renders blank; the themed one
- * replaces it once the live icon has been fetched.
+ * The plain bitmap is produced synchronously so the row never renders blank; the restyled one
+ * replaces it once it has been resolved.
  */
 @Composable
-fun rememberThemedIconBitmap(drawable: Drawable?, packageName: String? = null): ImageBitmap? {
+fun rememberThemedIconBitmap(
+  drawable: Drawable?,
+  packageName: String? = null,
+  component: ComponentName? = null,
+): ImageBitmap? {
   val context = LocalContext.current
-  val themed by
-    remember { context.dataStore.data.map { it[PreferencesKeys.THEMED_ICONS] ?: false } }
-      .collectAsState(initial = false)
+  val style = rememberIconStyle()
   val background = MaterialTheme.colorScheme.primary.toArgb()
   val foreground = MaterialTheme.colorScheme.onPrimary.toArgb()
 
   val plain = remember(drawable) { drawable?.toImageBitmap() }
-  val themedBitmap by
-    produceState<ImageBitmap?>(null, drawable, packageName, themed, background, foreground) {
+  val styled by
+    produceState<ImageBitmap?>(
+      null,
+      drawable,
+      packageName,
+      component,
+      style,
+      background,
+      foreground,
+    ) {
       value =
-        if (!themed) null
-        else {
+        if (style.isDefault) null
+        else
           withContext(Dispatchers.IO) {
-            val source = ThemedIcons.resolveThemeable(context, drawable, packageName)
-            ThemedIcons.apply(source, background, foreground)?.toImageBitmap()
+            restyleIcon(context, style, drawable, packageName, component, background, foreground)
+              ?.toImageBitmap()
           }
-        }
     }
 
-  return themedBitmap ?: plain
+  return styled ?: plain
+}
+
+/**
+ * Restyled bitmaps for a list of results, keyed by [SearchResult.favoriteKey], or null while the
+ * style is the default (callers then use their plain bitmaps).
+ */
+@Composable
+fun rememberStyledIcons(results: List<SearchResult>): Map<String, ImageBitmap?>? {
+  val context = LocalContext.current
+  val style = rememberIconStyle()
+  val background = MaterialTheme.colorScheme.primary.toArgb()
+  val foreground = MaterialTheme.colorScheme.onPrimary.toArgb()
+  val styled by
+    produceState<Map<String, ImageBitmap?>?>(null, results, style, background, foreground) {
+      value =
+        if (style.isDefault) null
+        else
+          withContext(Dispatchers.IO) {
+            results.associate { result ->
+              val app = result as? SearchResult.App
+              result.favoriteKey to
+                (restyleIcon(
+                    context,
+                    style,
+                    result.icon,
+                    app?.packageName,
+                    app?.componentName,
+                    background,
+                    foreground,
+                  ) ?: result.icon)
+                  ?.toImageBitmap()
+            }
+          }
+    }
+  return styled
 }

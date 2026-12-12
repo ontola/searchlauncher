@@ -129,7 +129,11 @@ fun SearchResultItem(
                 Modifier.size(40.dp)
               }
             val imageBitmap =
-              rememberThemedIconBitmap(iconState, (result as? SearchResult.App)?.packageName)
+              rememberThemedIconBitmap(
+                iconState,
+                (result as? SearchResult.App)?.packageName,
+                (result as? SearchResult.App)?.componentName,
+              )
             if (imageBitmap != null) {
               Image(
                 bitmap = imageBitmap,

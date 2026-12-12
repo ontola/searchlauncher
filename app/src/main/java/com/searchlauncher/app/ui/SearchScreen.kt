@@ -2902,6 +2902,7 @@ fun SearchScreen(
                   rememberThemedIconBitmap(
                     selectedResultIcon,
                     (selectedSearchResult as? SearchResult.App)?.packageName,
+                    (selectedSearchResult as? SearchResult.App)?.componentName,
                   ),
                 description =
                   selectedSearchResult?.let { "Go: ${it.title}" } ?: "Go: open search result",

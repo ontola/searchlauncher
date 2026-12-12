@@ -20,20 +20,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -46,15 +42,11 @@ import androidx.compose.ui.window.PopupProperties
 import com.searchlauncher.app.data.SearchResult
 import com.searchlauncher.app.data.canPinToFavorites
 import com.searchlauncher.app.data.favoriteKey
-import com.searchlauncher.app.ui.PreferencesKeys
-import com.searchlauncher.app.ui.ThemedIcons
-import com.searchlauncher.app.ui.dataStore
+import com.searchlauncher.app.ui.rememberStyledIcons
 import com.searchlauncher.app.ui.toImageBitmap
 import kotlin.math.hypot
 import kotlin.math.roundToInt
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -184,36 +176,11 @@ fun FavoritesRow(
     }
 
     val context = LocalContext.current
-    val themedIcons by
-      remember { context.dataStore.data.map { it[PreferencesKeys.THEMED_ICONS] ?: false } }
-        .collectAsState(initial = false)
-    val themeBg = MaterialTheme.colorScheme.primary.toArgb()
-    val themeFg = MaterialTheme.colorScheme.onPrimary.toArgb()
     // Caching icons to prevent flickering. The plain pass is synchronous so the row is never
-    // blank; theming needs PackageManager (cached icons arrive flattened, with no monochrome
-    // layer left to tint) and swaps in once it resolves.
+    // blank; theming or an icon pack needs PackageManager and swaps in once it resolves.
     val plainIconBitmaps =
       remember(allItems) { allItems.associate { it.favoriteKey to it.icon?.toImageBitmap() } }
-    val themedIconBitmaps by
-      produceState<Map<String, ImageBitmap?>?>(null, allItems, themedIcons, themeBg, themeFg) {
-        value =
-          if (!themedIcons) null
-          else
-            allItems.associate { result ->
-              result.favoriteKey to
-                withContext(Dispatchers.IO) {
-                  // Resolving monochrome icons may call PackageManager; keep the entire
-                  // operation off the UI thread, not only the final bitmap conversion.
-                  val source =
-                    ThemedIcons.resolveThemeable(
-                      context,
-                      result.icon,
-                      (result as? SearchResult.App)?.packageName,
-                    )
-                  ThemedIcons.apply(source, themeBg, themeFg)?.toImageBitmap()
-                }
-            }
-      }
+    val themedIconBitmaps = rememberStyledIcons(allItems)
     val iconBitmaps = themedIconBitmaps ?: plainIconBitmaps
 
     val finalIconSizePx = measured.iconSizePx
