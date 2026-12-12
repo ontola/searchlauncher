@@ -59,6 +59,9 @@ import org.mozilla.geckoview.StorageController
 internal object BrowserEngine {
   const val isGecko = true
 
+  /** The Add-ons entry in browser settings. */
+  @Composable fun AddonsSettings() = GeckoAddonsSettings()
+
   @OptIn(ExperimentalLayoutApi::class)
   @Composable
   fun Content(
@@ -185,6 +188,11 @@ internal object BrowserEngine {
         )
       }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // Add-on install and update prompts open over whichever browser window is showing.
+    DisposableEffect(activity, privateMode) {
+      if (!privateMode) GeckoAddons.attach(activity)
+      onDispose { GeckoAddons.detach(activity) }
+    }
     DisposableEffect(page, lifecycle) {
       page.session.promptDelegate = prompts
       page.session.permissionDelegate = prompts.permissions

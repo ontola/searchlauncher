@@ -217,6 +217,11 @@ internal class GeckoPage(
         }
 
         override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
+          val type = response.headers.entries.firstOrNull { it.key.equals("content-type", true) }
+          if (!privateMode && type?.value?.startsWith("application/x-xpinstall") == true) {
+            GeckoAddons.install(activity, response.uri)
+            return
+          }
           saveGeckoDownload(activity, response)
           loading = false
           progress = 100
@@ -292,6 +297,10 @@ internal class GeckoPage(
           request: GeckoSession.NavigationDelegate.LoadRequest,
         ): GeckoResult<AllowOrDeny>? {
           val uri = Uri.parse(request.uri)
+          if (!privateMode && GeckoAddons.isInstallUrl(uri)) {
+            GeckoAddons.install(activity, request.uri)
+            return GeckoResult.deny()
+          }
           if (uri.scheme in listOf("http", "https")) {
             // loadUri is an explicit choice to use this browser (pasted URL, search result,
             // external browser intent). Redispatching it can open a site's app, which may then

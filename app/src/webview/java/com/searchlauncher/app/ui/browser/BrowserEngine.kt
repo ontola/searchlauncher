@@ -5,6 +5,9 @@ import androidx.compose.runtime.Composable
 internal object BrowserEngine {
   const val isGecko = false
 
+  /** WebView has no add-on support, so the F-Droid build shows nothing here. */
+  @Composable fun AddonsSettings() {}
+
   @Composable
   fun Content(
     navigationRequest: NavigationRequest?,
