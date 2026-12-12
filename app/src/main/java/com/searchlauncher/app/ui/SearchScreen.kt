@@ -293,6 +293,21 @@ fun SearchScreen(
             shortcut.toSearchIntent(iconGenerator.getShortcutIcon(shortcut, badged = true))
         }
     }
+  // While a bang is being typed (`!`, `!you`), the bar and the results show only the shortcuts
+  // that match, most-used first, and picking one turns the query into "alias ".
+  val bangFilter = SearchOptions.bangFilter(query)
+  val bangOrder by
+    rememberUpdatedState(
+      searchOptionBar.mapNotNull { (it as? SearchOptions.QueryBarEntry.Option)?.shortcut }
+    )
+  val displayedSearchOptionBar =
+    remember(searchOptionBar, bangFilter) {
+      if (bangFilter == null) searchOptionBar
+      else
+        SearchOptions.bangMatches(bangOrder, bangFilter).map {
+          SearchOptions.QueryBarEntry.Option(it)
+        } + SearchOptions.QueryBarEntry.Settings
+    }
   val searchOptionFavoriteIds =
     remember(searchOptionIds) { searchOptionIds.map(SearchOptions::normalizeId).toSet() }
   var showShortcutDialog by remember { mutableStateOf(false) }
@@ -1154,7 +1169,8 @@ fun SearchScreen(
     traceSection("SL:SearchScreen.updateQuery") {
       textFieldValue = newValue
       val request =
-        if (activeShortcut != null) "${activeShortcut.alias} ${newValue.text}" else newValue.text
+        if (activeShortcut != null) "${activeShortcut.alias} ${newValue.text}"
+        else SearchOptions.expandBang(newValue.text, searchShortcuts) ?: newValue.text
       searchRequests.value = request
       onQueryChange(request)
     }
@@ -1181,6 +1197,7 @@ fun SearchScreen(
     val carried =
       query.trim().takeIf {
         result is SearchResult.SearchIntent &&
+          SearchOptions.bangFilter(query) == null &&
           !it.equals(shortcut.alias, ignoreCase = true) &&
           !result.title.contains(it, ignoreCase = true)
       } ?: ""
@@ -1308,7 +1325,19 @@ fun SearchScreen(
       searchRequests.collectLatest { query ->
         traceAsyncSection("SL:SearchScreen.queryEffect") {
           searchRepository.noteInteractiveSearch(query)
-          if (query.isEmpty()) {
+          val bang = SearchOptions.bangFilter(query)
+          if (bang != null) {
+            val matches =
+              SearchOptions.bangMatches(bangOrder, bang).map {
+                it.toSearchIntent(iconGenerator.getShortcutIcon(it, badged = true))
+              }
+            withContext(Dispatchers.Main.immediate) {
+              if (searchRequests.value == query) {
+                fetchedSearchResults = matches
+                isFallbackMode = false
+              }
+            }
+          } else if (query.isEmpty()) {
             withContext(Dispatchers.Main.immediate) {
               if (searchRequests.value == query) {
                 fetchedSearchResults = emptyList()
@@ -2488,14 +2517,16 @@ fun SearchScreen(
                 ) { showOptions ->
                   if (showOptions) {
                     SearchShortcutStrip(
-                      entries = searchOptionBar,
+                      entries = displayedSearchOptionBar,
                       results = searchOptionResults,
                       minIconSizeSetting = minIconSizeSetting,
                       onLaunch = { result ->
                         val intent = result as? SearchResult.SearchIntent
                         val shortcut =
                           searchShortcuts.find { it.id == result.id || it.alias == intent?.trigger }
-                        val term = SearchOptions.searchTerm(query, searchShortcuts)
+                        val term =
+                          if (bangFilter != null) ""
+                          else SearchOptions.searchTerm(query, searchShortcuts)
                         if (shortcut != null && intent != null && term.isNotBlank()) {
                           launchShortcutSearch(
                             context = context,

@@ -162,4 +162,60 @@ object SearchOptions {
       else -> trimmed.substring(match.alias.length).trimStart()
     }
   }
+
+  /**
+   * Typed before a shortcut to pick it by name, DuckDuckGo-style: `!` lists, `!you` filters (#164).
+   */
+  const val BANG = '!'
+
+  /**
+   * The text after [BANG] while the user is still picking a shortcut (no space yet), or null when
+   * [query] is not a bang. `!` alone gives "".
+   */
+  fun bangFilter(query: String): String? {
+    if (!query.startsWith(BANG)) return null
+    val rest = query.substring(1)
+    if (rest.any { it.isWhitespace() }) return null
+    return rest
+  }
+
+  /**
+   * `!y cats` typed out in full becomes `y cats`, so the rest of search treats it like the alias
+   * typed directly. Null when [query] is not a bang followed by a known alias and a space.
+   */
+  fun expandBang(query: String, shortcuts: List<SearchShortcut>): String? {
+    if (!query.startsWith(BANG)) return null
+    val rest = query.substring(1)
+    val space = rest.indexOfFirst { it.isWhitespace() }
+    if (space <= 0) return null
+    val alias = rest.substring(0, space)
+    val shortcut =
+      shortcuts.firstOrNull { it.alias.equals(alias, ignoreCase = true) } ?: return null
+    return shortcut.alias + rest.substring(space)
+  }
+
+  /**
+   * Shortcuts that match the [filter] typed after a bang, keeping [ordered]'s order (most-used
+   * first) within each group: an exact alias first, then aliases that start with it, then names
+   * with a word that starts with it, then names that contain it anywhere.
+   */
+  fun bangMatches(ordered: List<SearchShortcut>, filter: String): List<SearchShortcut> {
+    val f = filter.trim()
+    if (f.isEmpty()) return ordered
+    fun rank(s: SearchShortcut): Int {
+      val name = listOfNotNull(s.shortLabel, s.description).joinToString(" ")
+      return when {
+        s.alias.equals(f, ignoreCase = true) -> 0
+        s.alias.startsWith(f, ignoreCase = true) -> 1
+        name.split(' ', '-', '.', '/').any { it.startsWith(f, ignoreCase = true) } -> 2
+        name.contains(f, ignoreCase = true) -> 3
+        else -> -1
+      }
+    }
+    return ordered
+      .map { it to rank(it) }
+      .filter { it.second >= 0 }
+      .sortedBy { it.second }
+      .map { it.first }
+  }
 }

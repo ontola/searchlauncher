@@ -200,4 +200,61 @@ class SearchOptionsTest {
     assertEquals("YouTube Search", result.title)
     assertEquals(0xFFFF0000L, youtube.color)
   }
+
+  private fun sc(id: String, alias: String, label: String) =
+    SearchShortcut(
+      id = id,
+      alias = alias,
+      urlTemplate = "https://x/?q=%s",
+      description = "$label Search",
+      shortLabel = label,
+    )
+
+  private val bangShortcuts =
+    listOf(
+      sc("google", "g", "Google"),
+      sc("youtube", "y", "YouTube"),
+      sc("youtubemusic", "ym", "YouTube Music"),
+      sc("maps", "m", "Maps"),
+    )
+
+  @Test
+  fun `bangFilter is the text after the bang until a space`() {
+    assertEquals("", SearchOptions.bangFilter("!"))
+    assertEquals("you", SearchOptions.bangFilter("!you"))
+    assertEquals(null, SearchOptions.bangFilter("!y cats"))
+    assertEquals(null, SearchOptions.bangFilter("you"))
+    assertEquals(null, SearchOptions.bangFilter(""))
+  }
+
+  @Test
+  fun `expandBang turns a typed out bang into the plain alias`() {
+    assertEquals("y cats", SearchOptions.expandBang("!y cats", bangShortcuts))
+    assertEquals("ym ", SearchOptions.expandBang("!YM ", bangShortcuts))
+    assertEquals(null, SearchOptions.expandBang("!nope cats", bangShortcuts))
+    assertEquals(null, SearchOptions.expandBang("!y", bangShortcuts))
+    assertEquals(null, SearchOptions.expandBang("y cats", bangShortcuts))
+  }
+
+  @Test
+  fun `bangMatches puts aliases before names and keeps usage order`() {
+    assertEquals(bangShortcuts, SearchOptions.bangMatches(bangShortcuts, ""))
+    assertEquals(
+      listOf("youtube", "youtubemusic"),
+      SearchOptions.bangMatches(bangShortcuts, "y").map { it.id },
+    )
+    // "m" is Maps' alias, then YouTube Music by its alias prefix, then nothing else by name.
+    assertEquals(
+      listOf("maps", "youtubemusic"),
+      SearchOptions.bangMatches(bangShortcuts, "m").map { it.id },
+    )
+    assertEquals(
+      listOf("youtubemusic"),
+      SearchOptions.bangMatches(bangShortcuts, "mus").map { it.id },
+    )
+    assertEquals(
+      listOf("youtube", "youtubemusic"),
+      SearchOptions.bangMatches(bangShortcuts, "tube").map { it.id },
+    )
+  }
 }
