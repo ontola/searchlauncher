@@ -434,7 +434,8 @@ class SearchRepositoryTest {
             listOf(
               AppSearchDocument(
                 namespace = "search_shortcuts",
-                id = "replacement",
+                // A configured shortcut: ones the user removed are filtered out.
+                id = "search_wikipedia",
                 name = "Replacement",
                 description = "r",
                 score = 3,
@@ -442,7 +443,7 @@ class SearchRepositoryTest {
             )
         )
       )
-      assertEquals(listOf("replacement"), repository.getSearchShortcuts(3).map { it.id })
+      assertEquals(listOf("search_wikipedia"), repository.getSearchShortcuts(3).map { it.id })
     }
   }
 
@@ -469,6 +470,35 @@ class SearchRepositoryTest {
 
     assertEquals(DefaultShortcuts.searchShortcuts.size, results.size)
   }
+
+  @Test
+  fun `a shortcut removed in settings is no longer offered before the index catches up`() =
+    runBlocking {
+      val shortcuts = (context.applicationContext as SearchLauncherApp).searchShortcutRepository
+      repository.documentSnapshot =
+        DefaultShortcuts.searchShortcuts.map { shortcut ->
+          repository.wrap(
+            AppSearchDocument(
+              namespace = "search_shortcuts",
+              id = "search_${shortcut.id}",
+              score = 3,
+              name = shortcut.description,
+              description = shortcut.alias,
+              intentUri = shortcut.urlTemplate,
+              isAction = false,
+            )
+          )
+        }
+      try {
+        shortcuts.removeShortcut("wikipedia")
+
+        val ids = repository.getSearchShortcuts(limit = 100).map { it.id }
+        assertFalse("search_wikipedia" in ids)
+        assertTrue("search_google" in ids)
+      } finally {
+        shortcuts.resetToDefaults()
+      }
+    }
 
   @Test
   fun `fallback search shortcuts prefer google and play store by default`() = runBlocking {

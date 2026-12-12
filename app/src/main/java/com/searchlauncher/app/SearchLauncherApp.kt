@@ -11,6 +11,7 @@ import com.searchlauncher.app.data.SnippetsRepository
 import com.searchlauncher.app.data.WallpaperRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 class SearchLauncherApp : Application() {
@@ -70,6 +71,13 @@ class SearchLauncherApp : Application() {
     com.searchlauncher.app.ui.browser.DesktopSites.keepInSync(this)
     CoroutineScope(Dispatchers.IO).launch { wallpaperRepository.normalizeStoredWallpapers() }
     CoroutineScope(Dispatchers.IO).launch { searchRepository.initialize() }
+    // Every add, edit, removal or reset of a search shortcut has to reach the search index, or a
+    // removed shortcut keeps turning up in results until the next full reindex.
+    CoroutineScope(Dispatchers.IO).launch {
+      searchShortcutRepository.launchable.drop(1).collect {
+        searchRepository.indexCustomShortcuts()
+      }
+    }
     checkConsentAndInitSentry()
   }
 

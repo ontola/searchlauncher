@@ -242,6 +242,19 @@ class SearchShortcutRepositoryTest {
   }
 
   @Test
+  fun `a removed default is dismissed, so its alias no longer falls back to it`() {
+    val repository = SearchShortcutRepository(context)
+    assertFalse(repository.isDismissed("wikipedia"))
+
+    kotlinx.coroutines.runBlocking { repository.removeShortcut("wikipedia") }
+
+    assertTrue(repository.isDismissed("wikipedia"))
+    assertFalse(repository.launchable.value.any { it.id == "wikipedia" })
+    repository.resetToDefaults()
+    assertFalse(repository.isDismissed("wikipedia"))
+  }
+
+  @Test
   fun `reset defaults brings removed shortcuts back`() {
     installApp(amazonApp)
     val repository = SearchShortcutRepository(context)

@@ -243,7 +243,8 @@ fun SearchScreen(
       if (shortcut == null) {
         shortcut =
           com.searchlauncher.app.data.DefaultShortcuts.searchShortcuts.find {
-            query.startsWith("${it.alias} ", ignoreCase = true)
+            query.startsWith("${it.alias} ", ignoreCase = true) &&
+              !app.searchShortcutRepository.isDismissed(it.id)
           }
       }
       shortcut
