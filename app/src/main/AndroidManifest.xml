@@ -169,7 +169,10 @@
                 android:resource="@xml/search_widget_info" />
         </receiver>
 
-
+        <!-- Gecko reports crashes of its own processes here; it must run in a process of its own. -->
+        <service android:name=".util.GeckoCrashService"
+            android:process=":gecko_crash"
+            android:exported="false" />
 
     </application>
 

@@ -1,0 +1,3 @@
+When a browser page stops drawing, the browser now restarts its drawing once before showing the not-responding bar.
+Crashes of the browser engine's own processes are now reported, to find the cause of frozen pages.
+Report a problem now includes the browser state it promised.

@@ -41,14 +41,15 @@ We use **Sentry** ([sentry.io](https://sentry.io), via the Sentry SDK) to collec
 - Device information (manufacturer, model, Android version, screen size, locale)
 - App version and build identifier
 - WebView version
+- When a page in the built-in browser stops drawing or responding, or one of the browser engine's own processes crashes: the address of that page (not in private browsing), the browser's state at that moment (loading progress, whether the page is visible, memory) and the engine's crash details. We use the address only to reproduce the problem. Memory dumps of crashed processes are deleted on the device and never sent.
 
 We **do not** collect:
 - Personally Identifiable Information (PII) such as your name, email, or phone number, unless you type an email into Send feedback.
 - Search queries.
-- Contacts, calendar events, or browsing history.
+- Contacts, calendar events, or browsing history (beyond the single page address in a report about a page that stopped responding, as described above).
 
 ### Feedback
-**Settings → Send feedback** sends a report only when you tap Send. The report includes the message you write, an email address if you enter one, and the device and version details listed above. Sending feedback does not turn on crash reporting.
+**Settings → Send feedback** sends a report only when you tap Send. The report includes the message you write, an email address if you enter one, and the device and version details listed above. Sending feedback does not turn on crash reporting. **Report a problem** in the browser menu works the same way, and lets you choose whether the page address and the browser's state go along.
 
 ## User Consent
 - **Error logging** is optional. You will be asked for permission to enable this feature when you first open the app. You can change your preference at any time in **Settings → Privacy**.

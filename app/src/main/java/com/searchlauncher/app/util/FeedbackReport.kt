@@ -9,6 +9,7 @@ import android.webkit.WebView
 import com.searchlauncher.app.BuildConfig
 import com.searchlauncher.app.SearchLauncherApp
 import com.searchlauncher.app.ui.browser.BrowserReloadLog
+import io.sentry.ScopeCallback
 import io.sentry.Sentry
 import io.sentry.SentryLevel
 import io.sentry.protocol.Feedback
@@ -205,8 +206,10 @@ internal object FeedbackReporter {
       app.ensureCrashReporter()
     }
     return try {
-      var eventId = SentryId.EMPTY_ID
-      Sentry.withScope { scope ->
+      // The details go on the scope of each capture call. Sentry.withScope does not work here: on
+      // Android the SDK runs in global hub mode, where captures inside withScope still use the
+      // global scope, so every tag and extra set on the forked one was silently dropped.
+      val applyDetails = ScopeCallback { scope ->
         report.tags.forEach { (key, value) -> scope.setTag(key, value) }
         report.extras.forEach { (key, value) -> scope.setExtra(key, value) }
         extraTags.forEach { (key, value) -> scope.setTag(key, tagValue(value)) }
@@ -219,13 +222,13 @@ internal object FeedbackReporter {
             scope.setExtra("last_anr_main_thread", BrowserReloadLog.lastAnrMainThread(context))
           }
         report.contactEmail?.let { address -> scope.user = User().apply { email = address } }
-        eventId = Sentry.captureMessage(report.eventMessage, SentryLevel.INFO)
-        if (eventId != SentryId.EMPTY_ID) {
-          val feedback = Feedback(report.eventMessage)
-          feedback.setContactEmail(report.contactEmail)
-          feedback.setAssociatedEventId(eventId)
-          Sentry.captureFeedback(feedback)
-        }
+      }
+      val eventId = Sentry.captureMessage(report.eventMessage, SentryLevel.INFO, applyDetails)
+      if (eventId != SentryId.EMPTY_ID) {
+        val feedback = Feedback(report.eventMessage)
+        feedback.setContactEmail(report.contactEmail)
+        feedback.setAssociatedEventId(eventId)
+        Sentry.captureFeedback(feedback, null, applyDetails)
       }
       Sentry.flush(15_000)
       if (!app.isConsentGranted()) {
