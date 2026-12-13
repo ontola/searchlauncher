@@ -1,0 +1,4 @@
+Fixed browser pages that looked frozen: the page kept working under an old preview picture that did not go away. The preview now goes as soon as the page is visibly drawn.
+The keyboard's Go key opens the current result again.
+Removed search shortcuts no longer show up in suggestions.
+New setting: Always show keyboard. Turn it off to let home rest without the keys until you tap the search bar.
