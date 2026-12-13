@@ -46,6 +46,20 @@ object RankingScores {
   const val WIDGET_RESULT = 200
 
   /**
+   * A search the user ran earlier through a shortcut (`sp daft punk`), offered again when the typed
+   * text starts it or one of its words. FuzzyMatch's 85..100 plus up to 80 for how often and how
+   * lately it ran lands it at ~195-300: among ordinary indexed hits, below an app the user has
+   * learned to pick at these letters.
+   */
+  const val SHORTCUT_HISTORY_BASE = 110
+
+  /**
+   * The same, while that shortcut's key is typed (`sp `, `sp da`): just above the shortcut's live
+   * suggestions, and far below the shortcut's own row, so Go still searches what was typed.
+   */
+  const val SHORTCUT_HISTORY_SCOPED = 210
+
+  /**
    * Base score for a page open in the browser right now, with the FuzzyMatch score added on top.
    *
    * A direct score rather than a namespace boost, because "this page is open" says something about

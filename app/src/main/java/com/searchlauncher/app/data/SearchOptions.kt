@@ -37,6 +37,10 @@ object SearchOptions {
    * shortcut or the bar never sees the usage the results list just recorded.
    */
   fun canonicalId(raw: String, aliasToId: (String) -> String? = { null }): String {
+    // A remembered search run again is a use of its shortcut, not a new thing to learn per text.
+    ShortcutSearchHistory.parseResultId(raw)?.let {
+      return it.first
+    }
     val id = normalizeId(raw)
     if (id.startsWith("shortcut_")) {
       val alias = id.removePrefix("shortcut_")

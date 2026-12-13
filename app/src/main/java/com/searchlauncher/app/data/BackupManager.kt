@@ -39,6 +39,10 @@ class BackupManager(
 
   data class ExportResult(val itemsCount: Int, val bytesWritten: Long)
 
+  private fun shortcutSearchHistory(): ShortcutSearchHistoryRepository? =
+    (context.applicationContext as? com.searchlauncher.app.SearchLauncherApp)
+      ?.shortcutSearchHistoryOrNull
+
   suspend fun exportBackup(
     outputStream: OutputStream,
     includeWallpapers: Boolean,
@@ -141,6 +145,19 @@ class BackupManager(
             historyRepository.historyIds.value.forEach { id ->
               writer.value(id)
               historyCount++
+            }
+            writer.endArray()
+
+            // Searches sent into apps through shortcuts, see ShortcutSearchHistory.
+            writer.name("shortcutSearches")
+            writer.beginArray()
+            shortcutSearchHistory()?.entries?.value?.forEach { entry ->
+              writer.beginObject()
+              writer.name("shortcut").value(entry.shortcutId)
+              writer.name("term").value(entry.term)
+              writer.name("count").value(entry.count.toLong())
+              writer.name("at").value(entry.lastUsedMs)
+              writer.endObject()
             }
             writer.endArray()
 
@@ -417,6 +434,13 @@ class BackupManager(
             historyRepository.addHistoryItem(historyArray.getString(i))
             historyCount++
           }
+        }
+
+        if (backupData.has("shortcutSearches")) {
+          shortcutSearchHistory()
+            ?.replaceAll(
+              ShortcutSearchHistory.fromJson(backupData.getJSONArray("shortcutSearches"))
+            )
         }
 
         // 5. Import Wallpapers

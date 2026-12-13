@@ -37,6 +37,9 @@ class SearchLauncherApp : Application() {
   lateinit var historyRepository: HistoryRepository
     private set
 
+  lateinit var shortcutSearchHistory: com.searchlauncher.app.data.ShortcutSearchHistoryRepository
+    private set
+
   /**
    * The repositories above exist only in the main process. The private browser runs in
    * `:incognito`, where [onCreate] returns before constructing any of them, so anything that can be
@@ -51,6 +54,9 @@ class SearchLauncherApp : Application() {
 
   val historyRepositoryOrNull: HistoryRepository?
     get() = if (::historyRepository.isInitialized) historyRepository else null
+
+  val shortcutSearchHistoryOrNull: com.searchlauncher.app.data.ShortcutSearchHistoryRepository?
+    get() = if (::shortcutSearchHistory.isInitialized) shortcutSearchHistory else null
 
   override fun onCreate() {
     super.onCreate()
@@ -67,6 +73,7 @@ class SearchLauncherApp : Application() {
     widgetRepository = com.searchlauncher.app.data.WidgetRepository(this)
     wallpaperRepository = WallpaperRepository(this)
     historyRepository = HistoryRepository(this)
+    shortcutSearchHistory = com.searchlauncher.app.data.ShortcutSearchHistoryRepository(this)
     com.searchlauncher.app.ui.browser.BuiltInBrowser.keepInSync(this)
     com.searchlauncher.app.ui.browser.DesktopSites.keepInSync(this)
     CoroutineScope(Dispatchers.IO).launch { wallpaperRepository.normalizeStoredWallpapers() }

@@ -1267,6 +1267,7 @@ class SearchRepository(private val context: Context) : BaseRepository() {
         // Wipe all repositories
         app.favoritesRepository.clear()
         app.historyRepository.clearHistory()
+        app.shortcutSearchHistory.clear()
         app.wallpaperRepository.clearAll()
         app.snippetsRepository.clearAll()
         app.widgetRepository.clearAllWidgets()
@@ -2103,6 +2104,18 @@ class SearchRepository(private val context: Context) : BaseRepository() {
           // 3. Pages open in the browser right now, matched live rather than from the index.
           results.addAll(traceSection("SL:SearchRepository.openTabs") { searchOpenTabs(query) })
 
+          // 3b. Searches run earlier through a shortcut ("daft" finds a past Spotify search).
+          val shortcutHistory =
+            if (includeSearchShortcuts) {
+              traceSection("SL:SearchRepository.shortcutHistory") {
+                shortcutHistoryResults(query, matchedShortcut)
+              }
+            } else {
+              emptyList()
+            }
+          results.addAll(shortcutHistory)
+          val rememberedTerms = shortcutHistory.mapTo(mutableSetOf()) { it.title.lowercase() }
+
           // 4. In-memory Index Search (including Apps, Shortcuts, Contacts, Snippets)
           val excludedAliases =
             customShortcutResults
@@ -2138,6 +2151,8 @@ class SearchRepository(private val context: Context) : BaseRepository() {
                     fetchSuggestions(matchedShortcut.suggestionUrl, searchTerm)
                   }
                 suggestions.forEach { suggestion ->
+                  // Already listed as a remembered search, which runs the same thing.
+                  if (suggestion.lowercase() in rememberedTerms) return@forEach
                   val icon =
                     iconGenerator.getColoredSearchIcon(matchedShortcut.color, matchedShortcut.alias)
                   val urlFormatted = matchedShortcut.urlForQuery(suggestion)
@@ -2202,6 +2217,52 @@ class SearchRepository(private val context: Context) : BaseRepository() {
         )
       if (score < RankingScores.BROWSER_TAB_MIN_SCORE) return@mapNotNull null
       result.copy(rankingScore = RankingScores.BROWSER_TAB_BASE + score)
+    }
+  }
+
+  /**
+   * Remembered shortcut searches for [query]: those of [matchedShortcut] while its key and a space
+   * are typed (`sp `, `sp da`), otherwise any whose text the query starts (`daft`).
+   */
+  private fun shortcutHistoryResults(
+    query: String,
+    matchedShortcut: SearchShortcut?,
+  ): List<SearchResult> {
+    val app = context.applicationContext as? SearchLauncherApp ?: return emptyList()
+    val history = app.shortcutSearchHistoryOrNull ?: return emptyList()
+    if (!history.enabled.value) return emptyList()
+    val entries = history.entries.value
+    if (entries.isEmpty()) return emptyList()
+    val now = System.currentTimeMillis()
+    val scoped = matchedShortcut != null && query.contains(' ')
+    val shortcuts =
+      if (scoped) mapOf(matchedShortcut!!.id to matchedShortcut)
+      else app.searchShortcutRepository.launchable.value.associateBy { it.id }
+    val matches =
+      if (scoped) {
+        ShortcutSearchHistory.scopedMatches(
+          entries,
+          matchedShortcut!!.id,
+          query.substringAfter(' '),
+          now,
+        )
+      } else {
+        ShortcutSearchHistory.globalMatches(entries, query, shortcuts.keys, now)
+      }
+    return matches.mapNotNull { (entry, score) ->
+      val shortcut = shortcuts[entry.shortcutId] ?: return@mapNotNull null
+      SearchResult.Content(
+        id = ShortcutSearchHistory.resultId(shortcut.id, entry.term),
+        namespace = SearchOptions.NAMESPACE,
+        title = entry.term,
+        subtitle =
+          "${shortcut.shortLabel ?: shortcut.description} · " +
+            ShortcutSearchHistory.relativeAge(entry.lastUsedMs, now),
+        icon = iconGenerator.getShortcutIcon(shortcut),
+        packageName = shortcut.packageName ?: "android",
+        deepLink = shortcut.urlForQuery(entry.term),
+        rankingScore = score,
+      )
     }
   }
 

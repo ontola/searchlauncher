@@ -95,6 +95,7 @@ import com.searchlauncher.app.data.SearchRepository
 import com.searchlauncher.app.data.SearchResult
 import com.searchlauncher.app.data.SearchShortcut
 import com.searchlauncher.app.data.ShortcutLaunch
+import com.searchlauncher.app.data.ShortcutSearchHistory
 import com.searchlauncher.app.data.TREAT_FAVORITED_SITES_AS_APPS_DEFAULT
 import com.searchlauncher.app.data.applyHistoryLimit
 import com.searchlauncher.app.data.applySiteAppHistoryFilter
@@ -814,10 +815,8 @@ fun SearchScreen(
             }
           }
         } else if (result is SearchResult.Content && result.namespace == "search_shortcuts") {
-          {
-            val alias = result.id.removePrefix("shortcut_")
-            val shortcut = searchShortcuts.find { it.alias == alias }
-            if (shortcut != null) {
+          ShortcutLaunch.shortcutForResultId(result.id, searchShortcuts)?.let { shortcut ->
+            {
               editingShortcut = shortcut
               showShortcutDialog = true
             }
@@ -844,7 +843,11 @@ fun SearchScreen(
               }
             }
           }
-        } else if (result is SearchResult.Content && result.namespace == "search_shortcuts") {
+        } else if (
+          result is SearchResult.Content &&
+            result.namespace == "search_shortcuts" &&
+            ShortcutSearchHistory.parseResultId(result.id) == null
+        ) {
           {
             scope.launch {
               val alias = result.id.removePrefix("shortcut_")
@@ -857,6 +860,13 @@ fun SearchScreen(
             }
           }
         } else null,
+      onForgetSearch =
+        ShortcutSearchHistory.parseResultId(result.id)?.let { (shortcutId, term) ->
+          {
+            app.shortcutSearchHistory.remove(shortcutId, term)
+            resultsRefreshTick++
+          }
+        },
       onCreateSnippet = {
         snippetEditMode = false
         snippetInitialContent = ""
@@ -3159,6 +3169,7 @@ private fun launchShortcutSearch(
     }
     if (!privateWebResults) {
       searchRepository.reportUsageAsync(result.namespace, result.id, query, wasFirstResult)
+      rememberShortcutSearch(context, shortcut, query)
     }
     onDismiss()
   } catch (e: Exception) {
@@ -3180,7 +3191,24 @@ private fun launchResultPreferringPrivateBrowser(
     context.startActivity(BrowserActivity.createPrivateIntent(context, privateUrl))
   } else {
     resultLauncher.launch(result, query = query, wasFirstResult = wasFirstResult)
+    if (!privateWebResults) {
+      ShortcutSearchHistory.searchFor(result, query, searchShortcuts)?.let { (shortcut, term) ->
+        rememberShortcutSearch(context, shortcut, term)
+      }
+    }
   }
+}
+
+/**
+ * Keeps [term] so typing part of it later offers the same search in the same app. Only shortcuts
+ * that fill a search into their template are remembered; the widget picker and fixed links are not
+ * searches.
+ */
+private fun rememberShortcutSearch(context: Context, shortcut: SearchShortcut, term: String) {
+  if (!shortcut.urlTemplate.contains("%s")) return
+  (context.applicationContext as? com.searchlauncher.app.SearchLauncherApp)
+    ?.shortcutSearchHistoryOrNull
+    ?.record(shortcut.id, term)
 }
 
 private data class BookmarkDialogTarget(

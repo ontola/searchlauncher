@@ -1679,6 +1679,8 @@ private fun PrivacyCard() {
       .collectAsState(initial = false)
 
   var crashReportingEnabled by remember { mutableStateOf(app.isConsentGranted()) }
+  val rememberSearches by app.shortcutSearchHistory.enabled.collectAsState()
+  val rememberedSearches by app.shortcutSearchHistory.entries.collectAsState()
 
   Card(modifier = Modifier.fillMaxWidth()) {
     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1709,6 +1711,37 @@ private fun PrivacyCard() {
             }
           },
         )
+      }
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Column(modifier = Modifier.weight(1f)) {
+          Text(text = "Remember in-app searches", style = MaterialTheme.typography.bodyMedium)
+          Text(
+            text =
+              "Searches you send to apps through search shortcuts show up again when you type " +
+                "part of them. Kept only on this device; turning this off forgets them.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Switch(
+          checked = rememberSearches,
+          onCheckedChange = { app.shortcutSearchHistory.setEnabled(it) },
+        )
+      }
+      if (rememberedSearches.isNotEmpty()) {
+        val count = rememberedSearches.size
+        TextButton(
+          onClick = { app.shortcutSearchHistory.clear() },
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Text("Clear $count remembered ${if (count == 1) "search" else "searches"}")
+        }
       }
 
       Row(
