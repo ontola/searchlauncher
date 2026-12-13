@@ -81,6 +81,8 @@ internal object GeckoEnvironment {
             it.webPushController.setDelegate(object : org.mozilla.geckoview.WebPushDelegate {})
             instance = it
             GeckoHangRecovery.start(context.applicationContext)
+            // Add-ons live in the normal profile only; private tabs run without them.
+            if (!privateProcess) GeckoAddons.prepare(context.applicationContext, it)
             val runtime = it
             val app = context.applicationContext
             runtime.configurationChanged(app.resources.configuration)

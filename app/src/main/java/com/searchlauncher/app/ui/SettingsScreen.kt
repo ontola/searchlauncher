@@ -959,6 +959,8 @@ private fun BrowserSettingsCard() {
             style = MaterialTheme.typography.bodySmall,
           )
 
+          com.searchlauncher.app.ui.browser.BrowserEngine.AddonsSettings()
+
           if (isDefaultBrowser.value) {
             Row(
               horizontalArrangement = Arrangement.spacedBy(8.dp),
