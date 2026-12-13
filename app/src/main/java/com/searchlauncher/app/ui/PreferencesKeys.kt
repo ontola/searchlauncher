@@ -52,6 +52,18 @@ object PreferencesKeys {
   val FAVORITES_MAX_ROWS = intPreferencesKey("favorites_max_rows")
   val AUTO_THEME_FROM_WALLPAPER = booleanPreferencesKey("auto_theme_from_wallpaper")
   val THEMED_ICONS = booleanPreferencesKey("themed_icons")
+
+  /**
+   * Package name of the third-party icon pack used for app icons, or absent for none. When set it
+   * wins over [THEMED_ICONS]. See [com.searchlauncher.app.ui.IconPacks].
+   */
+  val ICON_PACK = stringPreferencesKey("icon_pack")
+
+  /**
+   * With an icon pack on: give apps the pack has no icon for the pack's backdrop, mask and scale,
+   * when the pack provides them. On by default.
+   */
+  val ICON_PACK_FIT_OTHERS = booleanPreferencesKey("icon_pack_fit_others")
   val SEARCH_SHORTCUTS_ENABLED = booleanPreferencesKey("search_shortcuts_enabled")
 
   /** Built-in home search keyboard; other editors continue using the system keyboard. */

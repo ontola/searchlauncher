@@ -20,17 +20,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -42,13 +39,8 @@ import androidx.compose.ui.window.PopupProperties
 import com.searchlauncher.app.data.SearchOptions
 import com.searchlauncher.app.data.SearchResult
 import com.searchlauncher.app.data.favoriteKey
-import com.searchlauncher.app.ui.PreferencesKeys
-import com.searchlauncher.app.ui.ThemedIcons
-import com.searchlauncher.app.ui.dataStore
+import com.searchlauncher.app.ui.rememberStyledIcons
 import com.searchlauncher.app.ui.toImageBitmap
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withContext
 
 /**
  * Query-time shortcut bar. Swipe sideways to reach shortcuts that do not fit, and the last cell
@@ -119,31 +111,8 @@ fun SearchShortcutStrip(
 @Composable
 private fun rememberShortcutIcons(results: List<SearchResult>): Map<String, ImageBitmap?> {
   val context = LocalContext.current
-  val themedIcons by
-    remember { context.dataStore.data.map { it[PreferencesKeys.THEMED_ICONS] ?: false } }
-      .collectAsState(initial = false)
-  val themeBg = MaterialTheme.colorScheme.primary.toArgb()
-  val themeFg = MaterialTheme.colorScheme.onPrimary.toArgb()
   val plain = remember(results) { results.associate { it.favoriteKey to it.icon?.toImageBitmap() } }
-  val themed by
-    produceState<Map<String, ImageBitmap?>?>(null, results, themedIcons, themeBg, themeFg) {
-      value =
-        if (!themedIcons) null
-        else
-          results.associate { result ->
-            result.favoriteKey to
-              withContext(Dispatchers.IO) {
-                val source =
-                  ThemedIcons.resolveThemeable(
-                    context,
-                    result.icon,
-                    (result as? SearchResult.App)?.packageName,
-                  )
-                ThemedIcons.apply(source, themeBg, themeFg)?.toImageBitmap()
-              }
-          }
-    }
-  return themed ?: plain
+  return rememberStyledIcons(results) ?: plain
 }
 
 @OptIn(ExperimentalFoundationApi::class)
