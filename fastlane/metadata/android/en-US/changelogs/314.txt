@@ -1,0 +1,1 @@
+Searches you send to other apps through search shortcuts are remembered. Type part of one, like "daft", and tap it to search Spotify (or YouTube, …) again. Typing a shortcut key and a space lists that app's past searches. Long-press to remove one; turn it off or clear all in Settings › Privacy.
