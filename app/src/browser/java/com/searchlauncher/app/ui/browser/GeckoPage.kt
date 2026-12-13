@@ -124,9 +124,32 @@ internal class GeckoPage(
   /** When this page was last hidden, for the reload log. */
   private var hiddenSince: Long? = null
 
+  // What Gecko told us about painting since its last paint status reset, for hang reports.
+  private var paintResets = 0
+  private var lastPaintResetAt: Long? = null
+  private var compositesSinceReset = 0
+  private val ignoredPaintSignals = mutableListOf<String>()
+  private var lastPixelCheck = "none"
+  private var lastPixelCheckAt = 0L
+  private var pixelCheckRunning = false
+  /** Covers lifted by [checkPixels] this page, reported to Sentry only the first time. */
+  private var coversLiftedByPixels = 0
+
+  /**
+   * Counts composites while the cover is up, and asks [checkPixels] whether they show the page.
+   * Only registered while waiting for a paint: Gecko sends a message per frame while it is.
+   */
+  private val compositeCallback = Runnable {
+    compositesSinceReset++
+    if (awaitingPaint && shown && !loading) checkPixelsSoon()
+  }
+  private var compositeCallbackRegistered = false
+
   init {
     // Its state has been copied; holding on would keep the destroyed window alive.
     predecessor = null
+    // A page taken over while still waiting for its paint keeps watching for one.
+    if (awaitingPaint && suppliedSession != null) watchComposites(true)
     tab.url = initialUrl
     session.scrollDelegate =
       object : GeckoSession.ScrollDelegate {
@@ -190,20 +213,33 @@ internal class GeckoPage(
           awaitingPaint = true
           awaitingPaintSince = SystemClock.elapsedRealtime()
           tab.pageDrawn = false
+          paintResets++
+          lastPaintResetAt = awaitingPaintSince
+          compositesSinceReset = 0
+          ignoredPaintSignals.clear()
+          lastPixelCheck = "none"
+          watchComposites(true)
         }
 
         override fun onFirstComposite(session: GeckoSession) {
           // Resuming an already rendered document can reuse its layers without another FCP.
           // FIRST_PAINT is also the signal GeckoView uses to remove coverUntilFirstPaint.
           if (hasRenderedDocument && !loading && !awaitingInitialLocation) {
-            painted()
+            painted("first_composite")
             schedulePreview()
+          } else if (awaitingPaint) {
+            ignoredPaintSignals +=
+              "first_composite(rendered=$hasRenderedDocument loading=$loading " +
+                "initial=$awaitingInitialLocation)"
           }
         }
 
         override fun onFirstContentfulPaint(session: GeckoSession) {
-          if (awaitingInitialLocation) return
-          painted()
+          if (awaitingInitialLocation) {
+            if (awaitingPaint) ignoredPaintSignals += "first_contentful_paint(initial=true)"
+            return
+          }
+          painted("first_contentful_paint")
           if (tab.url != "about:blank") hasRenderedDocument = true
           schedulePreview()
         }
@@ -448,23 +484,115 @@ internal class GeckoPage(
     return listOfNotNull(hidden ?: "visible", favorite, tabs, memory).joinToString(", ")
   }
 
-  private fun painted() {
+  private fun painted(source: String) {
     val restartedAt = drawingRestartedAt
     if (restartedAt != null && !notResponding) {
       val after = (SystemClock.elapsedRealtime() - restartedAt) / 1000
       BrowserReloadLog.record(activity, "page painted after restart", "after ${after}s")
       PageHangReport.reportRecovered(
-        diagnostics(includeUrl = !privateMode) + ("painted_after_restart_s" to after.toString())
+        diagnostics(includeUrl = !privateMode) +
+          mapOf("painted_after_restart_s" to after.toString(), "painted_by" to source)
       )
     }
     awaitingPaint = false
     tab.pageDrawn = true
+    watchComposites(false)
     if (notResponding) {
-      BrowserReloadLog.record(activity, "page painted again", "after ${stuckSeconds()}s")
+      BrowserReloadLog.record(activity, "page painted again", "after ${stuckSeconds()}s ($source)")
     }
     notResponding = false
     hangEventId = null
     drawingRestartedAt = null
+  }
+
+  private fun watchComposites(watch: Boolean) {
+    if (watch == compositeCallbackRegistered) return
+    runCatching {
+      if (watch) session.compositorController.addDrawCallback(compositeCallback)
+      else session.compositorController.removeDrawCallback(compositeCallback)
+      compositeCallbackRegistered = watch
+    }
+  }
+
+  /** [checkPixels] from a composite or a touch, at most a few times a second. */
+  private fun checkPixelsSoon() {
+    if (pixelCheckRunning) return
+    if (SystemClock.elapsedRealtime() - lastPixelCheckAt < PIXEL_CHECK_INTERVAL_MS) return
+    activity.lifecycleScope.launch { checkPixels() }
+  }
+
+  /**
+   * Looks at what the compositor shows under the cover, and lifts the cover when that is the page.
+   *
+   * Gecko does not always send a first-contentful-paint after resetting its paint status (seen on
+   * luma.com, Gecko 157): the page drew again and scrolled, but the preview stayed over it, so the
+   * browser looked frozen with one live row of pixels at the bottom. Returns true when the cover
+   * was lifted.
+   */
+  suspend fun checkPixels(): Boolean {
+    val currentView = view
+    if (!awaitingPaint || closed || pixelCheckRunning || !session.isOpen) return false
+    if (currentView == null || !currentView.isShown || !shown) return false
+    pixelCheckRunning = true
+    lastPixelCheckAt = SystemClock.elapsedRealtime()
+    val resets = paintResets
+    val result =
+      try {
+        withTimeoutOrNull(1_000) {
+          suspendCancellableCoroutine<Result<Boolean>> { continuation ->
+            runCatching {
+                currentView
+                  .capturePixels()
+                  .accept(
+                    { bitmap ->
+                      activity.lifecycleScope.launch(Dispatchers.Default) {
+                        val content =
+                          bitmap?.let { frame ->
+                            try {
+                              PaintedPixels.showsContent(frame.width, frame.height) { x, y ->
+                                frame.getPixel(x, y)
+                              }
+                            } finally {
+                              frame.recycle()
+                            }
+                          } ?: false
+                        if (continuation.isActive) continuation.resume(Result.success(content))
+                      }
+                    },
+                    { failure ->
+                      if (continuation.isActive)
+                        continuation.resume(Result.failure(failure ?: Exception("capture failed")))
+                    },
+                  )
+              }
+              .onFailure { if (continuation.isActive) continuation.resume(Result.failure(it)) }
+          }
+        }
+      } finally {
+        pixelCheckRunning = false
+      }
+    lastPixelCheck =
+      when {
+        result == null -> "timeout"
+        result.isFailure -> "failed: ${result.exceptionOrNull()?.javaClass?.simpleName}"
+        result.getOrDefault(false) -> "content"
+        else -> "blank"
+      } + " after ${(SystemClock.elapsedRealtime() - awaitingPaintSince) / 1000}s"
+    if (result?.getOrNull() != true || !awaitingPaint || closed || resets != paintResets) {
+      return false
+    }
+    android.util.Log.w("GeckoHang", "Page drawn without a paint callback; lifting the cover")
+    BrowserReloadLog.record(
+      activity,
+      "page drawn without paint callback",
+      "after ${stuckSeconds()}s",
+    )
+    if (coversLiftedByPixels++ == 0) {
+      PageHangReport.reportCoverLifted(diagnostics(includeUrl = !privateMode))
+    }
+    painted("pixel_check")
+    schedulePreview()
+    return true
   }
 
   /**
@@ -540,6 +668,22 @@ internal class GeckoPage(
       put("preview", tab.snapshot?.let { "${it.width}x${it.height}" } ?: "none")
       put("gecko", org.mozilla.geckoview.BuildConfig.MOZILLA_VERSION)
       put("drawing_restarted", (drawingRestartedAt != null).toString())
+      put("paint_resets", paintResets.toString())
+      put(
+        "since_paint_reset_s",
+        lastPaintResetAt?.let { ((now - it) / 1000).toString() } ?: "never",
+      )
+      put("composites_since_reset", compositesSinceReset.toString())
+      put("ignored_paint_signals", ignoredPaintSignals.joinToString("; ").ifEmpty { "none" })
+      put("pixel_check", lastPixelCheck)
+      put("covers_lifted_by_pixels", coversLiftedByPixels.toString())
+      // How far the preview, scaled to the view's width, falls short of the view's height: the
+      // strip of live page visible below a cover that should have gone.
+      val snapshot = tab.snapshot
+      if (currentView != null && snapshot != null && snapshot.width > 0 && currentView.width > 0) {
+        val coverHeight = snapshot.height.toFloat() * currentView.width / snapshot.width
+        put("cover_gap_px", (currentView.height - coverHeight).toInt().toString())
+      }
       put("last_child_crash", GeckoCrashService.lastCrash(activity) ?: "none")
       put("context", reloadContext())
     }
@@ -653,6 +797,8 @@ internal class GeckoPage(
       android.view.MotionEvent.ACTION_CANCEL -> {
         touching = false
         if (previewDirty) schedulePreview()
+        // Someone scrolling a page that looks frozen: see whether it is only our cover.
+        if (awaitingPaint && !loading) checkPixelsSoon()
       }
     }
   }
@@ -764,6 +910,7 @@ internal class GeckoPage(
   }
 
   fun close() {
+    watchComposites(false)
     closed = true
     recoveryJob?.cancel()
     scrollCapture?.cancel()
@@ -788,6 +935,7 @@ internal class GeckoPage(
       close()
       return
     }
+    watchComposites(false)
     closed = true
     recoveryJob?.cancel()
     scrollCapture?.cancel()
@@ -816,6 +964,8 @@ internal class GeckoPage(
   }
 
   companion object {
+    /** Least time between two [checkPixels] runs started by composites or touches. */
+    private const val PIXEL_CHECK_INTERVAL_MS = 700L
     private const val UNCLAIMED_HANDOVER_MS = 10_000L
     private val handedOver = mutableMapOf<Long, GeckoPage>()
   }

@@ -60,6 +60,9 @@ internal object PageHangReport {
    */
   const val STUCK_AFTER_MS = 3_000L
 
+  /** When to first look at a page's pixels in case Gecko drew it without telling us. */
+  const val FIRST_PIXEL_CHECK_AFTER_MS = 1_000L
+
   /** A page that is still loading may take its time over a first paint on a slow connection. */
   const val STUCK_WHILE_LOADING_AFTER_MS = 10_000L
 
@@ -86,6 +89,25 @@ internal object PageHangReport {
   }
 
   /**
+   * A page whose cover was lifted because its pixels showed it had drawn, though Gecko never said
+   * so ([GeckoPage.checkPixels]). Tells us how often the "frozen" page was only our own cover.
+   */
+  fun reportCoverLifted(details: Map<String, String>) {
+    if (!Sentry.isEnabled()) return
+    runCatching {
+      val event =
+        SentryEvent().apply {
+          level = SentryLevel.INFO
+          message = Message().apply { message = "Page drawn without a paint callback" }
+          setTag("hang", "cover_lifted")
+          details.forEach { (key, value) -> setExtra(key, value) }
+          fingerprints = listOf("gecko-cover-lifted")
+        }
+      Sentry.captureEvent(event)
+    }
+  }
+
+  /**
    * A page that drew again after [GeckoPage.restartDrawing]: tells us whether the restart helps.
    */
   fun reportRecovered(details: Map<String, String>) {
@@ -105,20 +127,30 @@ internal object PageHangReport {
 }
 
 /**
- * Starts the not-responding timer whenever [page] is on screen without a paint. Once it runs out
- * the page's drawing is restarted once, and only if that does not bring a paint either is the page
- * marked as not responding.
+ * Starts the not-responding timer whenever [page] is on screen without a paint. Along the way the
+ * page's pixels are checked, since Gecko sometimes draws without saying so and then only the cover
+ * needs to go. Once the timer runs out the page's drawing is restarted once, and only if that does
+ * not bring a paint either is the page marked as not responding.
  */
 @Composable
 internal fun WatchForStuckPaint(page: GeckoPage, suppressed: Boolean) {
   val waiting = page.shown && page.awaitingPaint && page.error == null && !suppressed
   LaunchedEffect(waiting, page.loading) {
     if (!waiting) return@LaunchedEffect
+    if (!page.loading) {
+      // Gecko may have drawn without saying so; then the cover is all that is wrong.
+      delay(PageHangReport.FIRST_PIXEL_CHECK_AFTER_MS)
+      if (page.checkPixels()) return@LaunchedEffect
+    }
     delay(
       if (page.loading) PageHangReport.STUCK_WHILE_LOADING_AFTER_MS
-      else PageHangReport.STUCK_AFTER_MS
+      else PageHangReport.STUCK_AFTER_MS - PageHangReport.FIRST_PIXEL_CHECK_AFTER_MS
     )
-    if (page.restartDrawing()) delay(PageHangReport.STUCK_AFTER_MS)
+    if (page.checkPixels()) return@LaunchedEffect
+    if (page.restartDrawing()) {
+      delay(PageHangReport.STUCK_AFTER_MS)
+      if (page.checkPixels()) return@LaunchedEffect
+    }
     page.markNotResponding()
   }
 }
