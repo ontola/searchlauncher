@@ -84,6 +84,15 @@ object Prefs {
   }
 
   /** Recently used result ids, stored as a JSON array. */
+  /**
+   * Searches sent into other apps through search shortcuts; see [ShortcutSearchHistoryRepository].
+   */
+  object ShortcutSearchHistory {
+    const val FILE = "shortcut_search_history"
+    const val ENTRIES = "entries"
+    const val ENABLED = "enabled"
+  }
+
   object History {
     const val FILE = "history"
     const val IDS = "history_ids"

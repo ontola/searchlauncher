@@ -104,13 +104,15 @@ object ShortcutLaunch {
   ): Intent? {
     if (result.namespace != SearchOptions.NAMESPACE) return null
     val deepLink = result.deepLink ?: return null
+    val remembered = ShortcutSearchHistory.parseResultId(result.id)
     val shortcut = shortcutForResultId(result.id, shortcuts)
     if (shortcut?.opensInApp == false) return null
     return preferredAppIntent(
       packageManager,
       deepLink,
       result.packageName,
-      query,
+      // A remembered search runs its own text, not the few letters that found it.
+      remembered?.second ?: query,
       otherApps = shortcut?.iconPackages.orEmpty(),
     ) ?: shortcut?.let { defaultAppIntent(deepLink) }
   }
@@ -118,12 +120,17 @@ object ShortcutLaunch {
   /**
    * The shortcut behind a result id built by the search list: `shortcut_<alias>` for the shortcut
    * itself and `suggestion_<alias>_<text>` for a suggestion under it. The longest matching alias
-   * wins, since an alias may itself contain an underscore.
+   * wins, since an alias may itself contain an underscore. A remembered search
+   * ([ShortcutSearchHistory.resultId]) names its shortcut by id.
    */
-  fun shortcutForResultId(id: String, shortcuts: List<SearchShortcut>): SearchShortcut? =
-    shortcuts
+  fun shortcutForResultId(id: String, shortcuts: List<SearchShortcut>): SearchShortcut? {
+    ShortcutSearchHistory.parseResultId(id)?.let { (shortcutId, _) ->
+      return shortcuts.firstOrNull { it.id == shortcutId }
+    }
+    return shortcuts
       .filter { id == "shortcut_${it.alias}" || id.startsWith("suggestion_${it.alias}_") }
       .maxByOrNull { it.alias.length }
+  }
 
   /**
    * Real app ids look like `com.google.android.youtube`. Placeholders used elsewhere — `android`,

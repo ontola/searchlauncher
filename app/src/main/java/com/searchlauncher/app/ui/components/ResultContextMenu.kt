@@ -57,6 +57,10 @@ data class ResultMenuActions(
   val onCloseAllTabs: (() -> Unit)? = null,
   val onCopyUrl: (() -> Unit)? = null,
   val onContactChatAction: ((SearchResult.Contact, ContactChatAction) -> Unit)? = null,
+  /**
+   * Forgets a remembered shortcut search, see [com.searchlauncher.app.data.ShortcutSearchHistory].
+   */
+  val onForgetSearch: (() -> Unit)? = null,
 )
 
 /**
@@ -97,6 +101,7 @@ internal fun ResultMenuActions.hasItemsFor(
       onToggleFavorite != null ||
       onEditShortcut != null ||
       onDeleteShortcut != null ||
+      onForgetSearch != null ||
       onRemoveFromIndex != null ||
       onOpenTab != null ||
       onOpenPrivate != null ||
@@ -184,6 +189,17 @@ internal fun ResultContextMenuItems(
         onCloseMenu()
       },
       leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
+    )
+  }
+
+  if (actions.onForgetSearch != null) {
+    DropdownMenuItem(
+      text = { Text("Remove from history") },
+      onClick = {
+        onCloseMenu()
+        actions.onForgetSearch.invoke()
+      },
+      leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
     )
   }
 
