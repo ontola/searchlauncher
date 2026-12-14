@@ -142,7 +142,15 @@ internal object BrowserEngine {
       ) {
         // Capture the settled toolbar, never during the swipe or on every animation frame.
         kotlinx.coroutines.delay(100)
-        tab.chromeSnapshot = chromeLayer.toImageBitmap()
+        // The toolbar can be gone again after the delay, and a layer with no recorded size
+        // throws "width & height must be > 0" from Bitmap.createBitmap.
+        if (chromeLayer.size.width > 0 && chromeLayer.size.height > 0) {
+          try {
+            tab.chromeSnapshot = chromeLayer.toImageBitmap()
+          } catch (_: IllegalArgumentException) {
+            // Keep the previous snapshot.
+          }
+        }
       }
     }
     var menu by remember { mutableStateOf(false) }

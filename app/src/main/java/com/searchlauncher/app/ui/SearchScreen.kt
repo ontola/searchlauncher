@@ -582,10 +582,15 @@ fun SearchScreen(
       // Capturing when the drag starts both stalls that frame and can bake the incoming tab
       // into the image that is later supposed to show only home.
       kotlinx.coroutines.delay(120)
-      if (homePreviewLayer.size.width > 0) {
-        val image = homePreviewLayer.toImageBitmap()
+      if (homePreviewLayer.size.width > 0 && homePreviewLayer.size.height > 0) {
+        val image =
+          try {
+            homePreviewLayer.toImageBitmap()
+          } catch (_: IllegalArgumentException) {
+            null
+          }
         currentCoroutineContext().ensureActive()
-        com.searchlauncher.app.ui.browser.HomeSwipePreview.image = image
+        if (image != null) com.searchlauncher.app.ui.browser.HomeSwipePreview.image = image
       }
     }
   }
