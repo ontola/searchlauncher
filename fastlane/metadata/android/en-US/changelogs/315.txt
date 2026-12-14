@@ -1,0 +1,1 @@
+Icon packs: pick System, Themed or any installed icon pack in Settings › Appearance. The built-in browser can install Firefox add-ons from addons.mozilla.org. Fixes a crash on some Android 15 phones and a crash in the browser.
