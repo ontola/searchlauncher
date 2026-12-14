@@ -65,6 +65,9 @@ class PrivateSpaceManager(private val context: Context) {
       refreshInternal()
     } catch (e: Exception) {
       Log.w(TAG, "Failed to refresh Private Space", e)
+    } catch (e: LinkageError) {
+      // A framework that lacks an API it should have throws an Error, not an Exception.
+      Log.w(TAG, "Failed to refresh Private Space", e)
     }
   }
 
@@ -79,10 +82,7 @@ class PrivateSpaceManager(private val context: Context) {
       return
     }
 
-    val userInfo = launcherApps.getLauncherUserInfo(privateUser)
-    val hideWhenLocked =
-      userInfo?.userConfig?.getBoolean(LauncherUserInfo.PRIVATE_SPACE_ENTRYPOINT_HIDDEN, false)
-        ?: false
+    val hideWhenLocked = hideEntryPointWhenLocked(launcherApps, privateUser)
     val unlocked = !userManager.isQuietModeEnabled(privateUser)
     _snapshot.value =
       PrivateSpaceSnapshot(
@@ -92,6 +92,24 @@ class PrivateSpaceManager(private val context: Context) {
         userHandle = privateUser,
       )
     _apps.value = if (unlocked) readPrivateApps(launcherApps, privateUser) else emptyList()
+  }
+
+  /**
+   * The "hide Private Space when locked" setting. [LauncherUserInfo.getUserConfig] came in a later
+   * Android 15 update, so some Android 15 builds (LineageOS, LAVA) do not have it and threw
+   * NoSuchMethodError, which crashed the launcher. Those get the default instead.
+   */
+  @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
+  private fun hideEntryPointWhenLocked(launcherApps: LauncherApps, user: UserHandle): Boolean {
+    return try {
+      launcherApps
+        .getLauncherUserInfo(user)
+        ?.userConfig
+        ?.getBoolean(LauncherUserInfo.PRIVATE_SPACE_ENTRYPOINT_HIDDEN, false) ?: false
+    } catch (e: LinkageError) {
+      Log.w(TAG, "LauncherUserInfo.getUserConfig is missing on this device", e)
+      false
+    }
   }
 
   @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
