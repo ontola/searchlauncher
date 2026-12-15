@@ -17,6 +17,8 @@ class HomeGesturesTest {
     assertEquals(GestureAction.NextWallpaper, split.getValue(HomeGesture.SwipeLeft).action)
     assertEquals(GestureAction.PreviousWallpaper, split.getValue(HomeGesture.SwipeRight).action)
     assertTrue(sidewaysSwipesPageWallpapers(split))
+    // A double tap starts off: listening for it would delay every single tap on the background.
+    assertEquals(GestureAction.Nothing, split.getValue(HomeGesture.DoubleTap).action)
 
     val oneTray = resolveGestureBindings(preferencesOf(), separateShade = false)
     assertEquals(GestureAction.Notifications, oneTray.getValue(HomeGesture.SwipeDownRight).action)
@@ -69,6 +71,18 @@ class HomeGesturesTest {
     assertEquals(
       GestureAction.QuickSettings,
       effectiveGestureAction(GestureAction.QuickSettings, teachingNotifications = false),
+    )
+  }
+
+  @Test
+  fun doubleTapCanLockTheScreen() {
+    val prefs =
+      mutablePreferencesOf().apply {
+        this[HomeGesture.DoubleTap.actionKey] = GestureAction.LockScreen.id
+      }
+    assertEquals(
+      GestureAction.LockScreen,
+      resolveGestureBindings(prefs, separateShade = true).getValue(HomeGesture.DoubleTap).action,
     )
   }
 }
