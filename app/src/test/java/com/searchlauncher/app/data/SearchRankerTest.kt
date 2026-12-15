@@ -25,6 +25,7 @@ class SearchRankerTest {
     query: String,
     snapshot: List<SearchableDocument>,
     favoriteKeys: Set<String> = emptySet(),
+    pausedProfileSerials: Set<Long> = emptySet(),
   ) =
     SearchRanker.rankCandidates(
       query = query,
@@ -34,6 +35,7 @@ class SearchRankerTest {
       queryUsageStats = emptyMap(),
       documentByNamespaceAndId = emptyMap(),
       favoriteKeys = favoriteKeys,
+      pausedProfileSerials = pausedProfileSerials,
     )
 
   private val favorite = doc("web_saved", 9, "https://atomic.place", "atomic.place")
@@ -126,5 +128,21 @@ class SearchRankerTest {
     val cafe = doc("apps", 1, "cafe", "Cafe")
     val cafeteria = doc("apps", 1, "cafeteria", "Caféteria")
     assertEquals(cafe, rank("café", listOf(cafeteria, cafe)).first().first)
+  }
+
+  @Test
+  fun appsFromAPausedWorkProfileAreLeftOut() {
+    val snapshot =
+      listOf(
+        doc("apps", 1, "com.slack", "Slack"),
+        doc("apps", 1, "com.slack@10", "Slack"),
+        doc("shortcuts", 4, "com.slack@10/channel", "Slack general"),
+      )
+
+    val awake = rank("slack", snapshot).map { it.first.doc.id }
+    assertEquals(setOf("com.slack", "com.slack@10", "com.slack@10/channel"), awake.toSet())
+
+    val paused = rank("slack", snapshot, pausedProfileSerials = setOf(10L)).map { it.first.doc.id }
+    assertEquals(listOf("com.slack"), paused)
   }
 }
