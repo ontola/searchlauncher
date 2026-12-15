@@ -108,6 +108,17 @@ private fun pageShowing(images: List<Uri>, uriString: String?): Int {
   return startIndex - (startIndex % images.size) + imageIndex
 }
 
+/**
+ * Page a sideways swipe gesture moves the wallpaper pager to, or null when it should stay put.
+ *
+ * With a single wallpaper every page shows the same image, so animating would just slide the
+ * background onto an identical copy of itself.
+ */
+internal fun wallpaperSwipeTarget(currentPage: Int, delta: Int, imageCount: Int): Int? {
+  if (delta == 0 || imageCount <= 1) return null
+  return (currentPage.toLong() + delta).coerceIn(0L, Int.MAX_VALUE - 1L).toInt()
+}
+
 @Composable
 internal fun WallpaperPager(
   folderImages: List<Uri>,
@@ -136,10 +147,9 @@ internal fun WallpaperPager(
   LaunchedEffect(keyboardSwipeRequest) {
     val delta = keyboardSwipeRequest - previousKeyboardSwipe
     previousKeyboardSwipe = keyboardSwipeRequest
-    if (delta != 0)
-      pagerState.animateScrollToPage(
-        (pagerState.currentPage + delta).coerceIn(0, Int.MAX_VALUE - 1)
-      )
+    wallpaperSwipeTarget(pagerState.currentPage, delta, folderImages.size)?.let {
+      pagerState.animateScrollToPage(it)
+    }
   }
 
   // Follow the saved URI when something else changes it, such as adding a wallpaper in settings.
