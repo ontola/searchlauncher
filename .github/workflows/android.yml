@@ -122,13 +122,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cat > /tmp/release-notes.md <<'NOTES'
-          **Install SearchLauncher from [Google Play](https://play.google.com/store/apps/details?id=com.searchlauncher.app).**
-          Play builds include Google's licence check, so a Play-signed APK cannot be sideloaded.
+          **Get SearchLauncher on [Google Play](https://play.google.com/store/apps/details?id=com.searchlauncher.app).** That's the full version, with the Gecko browser and add-ons.
 
-          `app-release.apk` is the F-Droid build, for existing legacy GitHub/F-Droid installs. It uses
-          Android's system WebView instead of the Gecko browser engine, so the built-in browser has
-          fewer features. Its older signing key is incompatible with Play. Switching from that copy requires exporting your
-          data, removing it from every Android user/profile, and importing into the Play-signed app.
+          The only file below, `app-release.apk`, is the F-Droid build. It uses Android's WebView instead of
+          Gecko, so the built-in browser has no add-ons and fewer features, and it can't update or be updated
+          by the Play version. Switching to Play means exporting your data, removing this copy from every
+          Android user/profile, and importing into the Play app.
 
           NOTES
           cat "docs/releases/$GITHUB_REF_NAME.md" >> /tmp/release-notes.md
@@ -138,7 +137,7 @@ jobs:
             gh release create "$GITHUB_REF_NAME" --draft --verify-tag --notes-file /tmp/release-notes.md
           fi
           gh release upload "$GITHUB_REF_NAME" \
-            'legacy/app-release.apk#F-Droid build (WebView browser) - incompatible with Play' \
+            'legacy/app-release.apk#SearchLauncher for F-Droid (WebView browser, no add-ons)' \
             --clobber
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest
 
