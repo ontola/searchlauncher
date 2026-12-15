@@ -110,6 +110,24 @@ class ImeTest {
   }
 
   @Test
+  fun homeChromeFollowsKeysDownAfterUserDismissesThem() {
+    val dismissed = { ime: Int ->
+      Ime.systemKeyboardChromeInsetPx(
+        riseWithKeyboard = false,
+        isMultiWindow = false,
+        openingTab = false,
+        imeForLayoutPx = ime,
+        reservedPx = 900,
+        navigationBarBottomPx = 120,
+        overlayNavOverlapPx = 24,
+        keyboardDismissed = true,
+      )
+    }
+    assertEquals(500, dismissed(500))
+    assertEquals(120, dismissed(0))
+  }
+
+  @Test
   fun overlayAndOpeningTabFollowLiveIme() {
     assertEquals(
       400,

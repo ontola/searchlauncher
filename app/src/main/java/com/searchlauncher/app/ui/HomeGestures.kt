@@ -48,6 +48,14 @@ fun defaultGestureAction(gesture: HomeGesture, separateShade: Boolean): GestureA
   }
 
 /**
+ * Which downward swipe a pull is, by the side of the screen it is on ([xFraction] is 0 at the left
+ * edge, 1 at the right). Phones with a split shade (Xiaomi, for one) open notifications on the left
+ * and Quick Settings on the right, and every place a pull can start has to agree on that.
+ */
+fun downSwipeGesture(xFraction: Float): HomeGesture =
+  if (xFraction < 0.5f) HomeGesture.SwipeDownLeft else HomeGesture.SwipeDownRight
+
+/**
  * The wallpaper pager can follow the finger only while both sideways swipes keep their default
  * wallpaper actions. Otherwise sideways swipes are recognised as gestures like the vertical ones.
  */
