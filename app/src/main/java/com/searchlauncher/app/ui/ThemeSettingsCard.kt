@@ -32,6 +32,7 @@ import coil.compose.AsyncImage
 import com.google.android.material.color.utilities.Hct
 import com.searchlauncher.app.SearchLauncherApp
 import com.searchlauncher.app.util.rethrowIfCancellation
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -164,6 +165,10 @@ fun ThemeSettingsCard() {
           },
         )
       }
+
+      HorizontalDivider()
+
+      SearchBarOpacitySetting()
 
       HorizontalDivider()
 
@@ -532,4 +537,57 @@ private fun calculateColorPickerSampleSize(width: Int, height: Int, maxDimension
     inSampleSize *= 2
   }
   return inSampleSize
+}
+
+/**
+ * How see-through the search bar's background is on the home screen. Only the background fades:
+ * hint, query and icons stay fully opaque, so the bar stays readable on any wallpaper.
+ */
+@Composable
+private fun SearchBarOpacitySetting() {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val stored by
+    remember {
+        context.dataStore.data.map {
+          (it[PreferencesKeys.SEARCH_BAR_OPACITY] ?: 1f).coerceIn(0f, 1f)
+        }
+      }
+      .collectAsState(initial = 1f)
+  // Follows the finger while dragging; written to disk once, when the drag ends.
+  var dragging by remember { mutableStateOf<Float?>(null) }
+  val value = dragging ?: stored
+
+  Column(modifier = Modifier.fillMaxWidth()) {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(text = "Search bar opacity", style = MaterialTheme.typography.titleMedium)
+      Text(
+        text = "${(value * 100).roundToInt()}%",
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary,
+      )
+    }
+    Text(
+      text = "How much of the wallpaper shows through the search bar. Text and icons stay solid.",
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Slider(
+      value = value,
+      onValueChange = { dragging = it },
+      onValueChangeFinished = {
+        val chosen = dragging ?: return@Slider
+        scope.launch {
+          context.dataStore.edit { it[PreferencesKeys.SEARCH_BAR_OPACITY] = chosen }
+          dragging = null
+        }
+      },
+      valueRange = 0f..1f,
+      steps = 19,
+    )
+  }
 }
