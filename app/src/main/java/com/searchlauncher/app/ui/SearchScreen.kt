@@ -1272,11 +1272,14 @@ fun SearchScreen(
       Ime.hide(view)
       return@LaunchedEffect
     }
-    runCatching { focusRequester.requestFocus() }
     if (useBuiltInKeyboard) {
+      // Keys that wait for a tap leave the field unfocused until then, or its cursor blinks in a
+      // bar with nothing to type with ([builtInKeysPutAway] below keeps it that way).
+      if (!keyboardShowsOnTap || keyboardTapped) runCatching { focusRequester.requestFocus() }
       Ime.hide(view)
       return@LaunchedEffect
     }
+    runCatching { focusRequester.requestFocus() }
     snapshotFlow { windowInfo.isWindowFocused }
       .collect { focused ->
         if (!focused || !shouldShowKeyboard.value) return@collect
@@ -1308,6 +1311,11 @@ fun SearchScreen(
       }
     }
   }
+
+  // The built-in keys put away (Back, a tap on empty home) take the field's focus with them, like
+  // the system keys do further down.
+  val builtInKeysPutAway = keyboardShowsOnTap && !keyboardTapped
+  LaunchedEffect(builtInKeysPutAway) { if (builtInKeysPutAway) focusManager.clearFocus() }
 
   // Query-independent fallback actions should never hold up the first matching result.
   var fallbackSearchShortcuts by remember { mutableStateOf<List<SearchResult>>(emptyList()) }
@@ -2010,6 +2018,12 @@ fun SearchScreen(
               scope.launch {
                 onboardingManager.markStepComplete(OnboardingStep.LongPressBackground)
               }
+            },
+            hideKeysOnTap = {
+              if (keyboardShowsOnTap && keyboardTapped) {
+                keyboardTapped = false
+                true
+              } else false
             },
             onTap = {
               onDismiss()
