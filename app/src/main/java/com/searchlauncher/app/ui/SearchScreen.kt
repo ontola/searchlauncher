@@ -162,7 +162,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class)
+@OptIn(
+  ExperimentalComposeUiApi::class,
+  ExperimentalFoundationApi::class,
+  androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
+)
 @Composable
 fun SearchScreen(
   query: String,
@@ -1268,11 +1272,14 @@ fun SearchScreen(
       Ime.hide(view)
       return@LaunchedEffect
     }
-    runCatching { focusRequester.requestFocus() }
     if (useBuiltInKeyboard) {
+      // Keys that wait for a tap leave the field unfocused until then, or its cursor blinks in a
+      // bar with nothing to type with ([builtInKeysPutAway] below keeps it that way).
+      if (!keyboardShowsOnTap || keyboardTapped) runCatching { focusRequester.requestFocus() }
       Ime.hide(view)
       return@LaunchedEffect
     }
+    runCatching { focusRequester.requestFocus() }
     snapshotFlow { windowInfo.isWindowFocused }
       .collect { focused ->
         if (!focused || !shouldShowKeyboard.value) return@collect
@@ -1304,6 +1311,11 @@ fun SearchScreen(
       }
     }
   }
+
+  // The built-in keys put away (Back, a tap on empty home) take the field's focus with them, like
+  // the system keys do further down.
+  val builtInKeysPutAway = keyboardShowsOnTap && !keyboardTapped
+  LaunchedEffect(builtInKeysPutAway) { if (builtInKeysPutAway) focusManager.clearFocus() }
 
   // Query-independent fallback actions should never hold up the first matching result.
   var fallbackSearchShortcuts by remember { mutableStateOf<List<SearchResult>>(emptyList()) }
@@ -1515,6 +1527,36 @@ fun SearchScreen(
     }
   }
 
+  // Whether the user put the system keys away while on home. Parking the bar at the reserved
+  // height suits the moment of arriving (the keys are on their way); after a dismissal it left the
+  // bar floating mid-screen over nothing. Only a hide seen while resumed counts, after the keys
+  // were up: the keys leaving with the launcher, or not having arrived yet, keeps the bar parked.
+  val imeTargetUp = WindowInsets.imeAnimationTarget.getBottom(density) > 0
+  val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+  var imeSeenUp by remember { mutableStateOf(false) }
+  var systemKeyboardDismissed by remember { mutableStateOf(false) }
+  LaunchedEffect(imeTargetUp) {
+    if (imeTargetUp) {
+      imeSeenUp = true
+      systemKeyboardDismissed = false
+    } else if (
+      imeSeenUp && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+    ) {
+      systemKeyboardDismissed = true
+      // The field goes with the keys. Left focused, its cursor kept blinking in a bar nobody was
+      // typing in, and the IME stayed bound to it: the next tap brought the keys back to a field
+      // that, as far as the system knew, had never let go, and they would not leave again. A tap
+      // on the bar focuses it afresh and asks for the keys (see the press handler above).
+      focusManager.clearFocus()
+      Ime.hide(view)
+    }
+  }
+  androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+    imeSeenUp = imeTargetUp
+    systemKeyboardDismissed = false
+  }
+  LaunchedEffect(homeTrigger) { systemKeyboardDismissed = false }
+
   val reservedKeyboardHeightPx = Ime.reservedHeightPx(storedKeyboardHeight, screenHeightPx)
   val imeForLayoutPx = Ime.insetForLayoutPx(imeHeightPx, storedKeyboardHeight, screenHeightPx)
 
@@ -1568,6 +1610,7 @@ fun SearchScreen(
               reservedPx = reservedKeyboardHeightPx,
               navigationBarBottomPx = navigationBarBottomPx,
               overlayNavOverlapPx = BROWSER_CHROME_BAR_OFFSET.roundToPx(),
+              keyboardDismissed = systemKeyboardDismissed,
             )
             .toDp()
       }
@@ -1587,6 +1630,9 @@ fun SearchScreen(
       keyboardShowsOnTap -> with(density) { navigationBarBottomPx.toDp() }
       useBuiltInKeyboard -> builtInKeyboardHeight + with(density) { navigationBarBottomPx.toDp() }
       riseWithKeyboard || isMultiWindow -> bottomPadding
+      // Keys put away: the picture fills the screen again in one step, behind the keys that are
+      // still sliding out, rather than leaving a black band where they were.
+      systemKeyboardDismissed -> with(density) { navigationBarBottomPx.toDp() }
       else -> with(density) { reservedKeyboardHeightPx.toDp() }
     }
 
@@ -1972,6 +2018,12 @@ fun SearchScreen(
               scope.launch {
                 onboardingManager.markStepComplete(OnboardingStep.LongPressBackground)
               }
+            },
+            hideKeysOnTap = {
+              if (keyboardShowsOnTap && keyboardTapped) {
+                keyboardTapped = false
+                true
+              } else false
             },
             onTap = {
               onDismiss()
