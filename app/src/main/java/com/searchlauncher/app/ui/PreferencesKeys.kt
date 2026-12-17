@@ -16,6 +16,13 @@ object PreferencesKeys {
   val THEME_SATURATION = floatPreferencesKey("theme_saturation")
   val DARK_MODE = intPreferencesKey("dark_mode")
   val OLED_MODE = booleanPreferencesKey("oled_mode")
+
+  /**
+   * Opacity of the search bar's background on the home screen, from 0 (only the text and icons
+   * float over the wallpaper) to 1 (solid, the default). Text and icons always stay fully opaque.
+   * The bar stays solid as a browser overlay, where a page behind it would make it unreadable.
+   */
+  val SEARCH_BAR_OPACITY = floatPreferencesKey("search_bar_opacity")
   val BACKGROUND_LAST_IMAGE_URI = stringPreferencesKey("background_last_image_uri")
   val SHOW_WIDGETS = booleanPreferencesKey("show_widgets")
 
