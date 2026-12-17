@@ -18,6 +18,12 @@ object ProfileItemIds {
 
   fun hasProfile(id: String): Boolean = '@' in id.substringBefore('/')
 
+  /** The profile serial in a work-profile id, or null for personal-profile ids. */
+  fun serial(id: String): Long? {
+    if (!hasProfile(id)) return null
+    return id.substringBefore('/').substringAfter('@').toLongOrNull()
+  }
+
   fun user(context: Context, id: String): UserHandle? {
     if (!hasProfile(id)) return Process.myUserHandle()
     val serial = id.substringBefore('/').substringAfter('@').toLongOrNull() ?: return null
