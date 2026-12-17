@@ -1535,6 +1535,12 @@ fun SearchScreen(
       imeSeenUp && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
     ) {
       systemKeyboardDismissed = true
+      // The field goes with the keys. Left focused, its cursor kept blinking in a bar nobody was
+      // typing in, and the IME stayed bound to it: the next tap brought the keys back to a field
+      // that, as far as the system knew, had never let go, and they would not leave again. A tap
+      // on the bar focuses it afresh and asks for the keys (see the press handler above).
+      focusManager.clearFocus()
+      Ime.hide(view)
     }
   }
   androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {

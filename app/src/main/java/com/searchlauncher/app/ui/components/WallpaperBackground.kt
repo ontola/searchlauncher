@@ -269,6 +269,7 @@ fun WallpaperBackground(
   LifecycleEventEffect(Lifecycle.Event.ON_STOP) { activeWidgetId = -1 }
 
   val currentOnGesture by androidx.compose.runtime.rememberUpdatedState(onGesture)
+  val hostView = androidx.compose.ui.platform.LocalView.current
   Box(
     modifier =
       modifier
@@ -300,7 +301,11 @@ fun WallpaperBackground(
         .pointerInput(Unit) {
           detectTapGestures(
             onTap = {
-              if (activeWidgetId != -1) {
+              if (com.searchlauncher.app.ui.Ime.isVisible(hostView)) {
+                // A tap beside the system keys puts them away first, as it does in most apps.
+                // Toggling the widgets in the same tap would change the screen behind them too.
+                com.searchlauncher.app.ui.Ime.hide(hostView)
+              } else if (activeWidgetId != -1) {
                 // Tapping away from a widget being edited means "done". It leaves the editor and
                 // stops there: hiding the widgets in the same gesture would take away the thing
                 // that was just being arranged. A second tap then toggles them as it always does.
