@@ -2,4 +2,6 @@
 <resources>
     <string name="app_name">SearchLauncher</string>
     <string name="widget_description">Quick access to search</string>
+    <string name="screen_lock_service_label">SearchLauncher screen lock</string>
+    <string name="screen_lock_service_description">Lets a home screen gesture (such as a double tap) turn off and lock the screen. SearchLauncher uses this service only to lock the screen. It does not read what is on your screen and collects no data.</string>
 </resources>
