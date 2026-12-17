@@ -213,6 +213,8 @@ fun WallpaperBackground(
   folderImages: List<Uri> = emptyList(),
   lastImageUriString: String? = null,
   onLongPress: (Offset) -> Unit = {},
+  /** Puts away keys that are up and returns true, so the tap does nothing else. */
+  hideKeysOnTap: () -> Boolean = { false },
   onTap: () -> Unit = {},
   onPageChanged: (Uri) -> Unit = {},
   keyboardSwipeRequest: Int = 0,
@@ -324,6 +326,8 @@ fun WallpaperBackground(
                 // A tap beside the system keys puts them away first, as it does in most apps.
                 // Toggling the widgets in the same tap would change the screen behind them too.
                 com.searchlauncher.app.ui.Ime.hide(hostView)
+              } else if (hideKeysOnTap()) {
+                // The built-in keys, put away the same way.
               } else if (activeWidgetId != -1) {
                 // Tapping away from a widget being edited means "done". It leaves the editor and
                 // stops there: hiding the widgets in the same gesture would take away the thing
