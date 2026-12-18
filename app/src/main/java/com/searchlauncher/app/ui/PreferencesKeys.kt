@@ -112,6 +112,6 @@ object PreferencesKeys {
 
   fun getDefaultIconSize(context: android.content.Context): Int {
     val config = context.resources.configuration
-    return if (config.smallestScreenWidthDp >= 600) 48 else 32
+    return if (config.smallestScreenWidthDp >= 600) 48 else 44
   }
 }
