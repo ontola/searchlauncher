@@ -646,6 +646,9 @@ class MainActivity : ComponentActivity(), KeyShortcutHost, PipCapable {
     super.onResume()
     stoppedSinceResume = false
     (application as SearchLauncherApp).searchRepository.onLauncherResumed()
+    // Picks up Usage Access granted in system settings, from the recents pill or Settings.
+    val seeder = (application as SearchLauncherApp).recentsSeeder
+    lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { seeder.refresh() }
     if (currentScreenState == Screen.Search) {
       focusTrigger = System.currentTimeMillis()
     }

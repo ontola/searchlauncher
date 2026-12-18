@@ -40,6 +40,9 @@ class SearchLauncherApp : Application() {
   lateinit var shortcutSearchHistory: com.searchlauncher.app.data.ShortcutSearchHistoryRepository
     private set
 
+  lateinit var recentsSeeder: com.searchlauncher.app.data.RecentsSeeder
+    private set
+
   /**
    * The repositories above exist only in the main process. The private browser runs in
    * `:incognito`, where [onCreate] returns before constructing any of them, so anything that can be
@@ -74,10 +77,12 @@ class SearchLauncherApp : Application() {
     wallpaperRepository = WallpaperRepository(this)
     historyRepository = HistoryRepository(this)
     shortcutSearchHistory = com.searchlauncher.app.data.ShortcutSearchHistoryRepository(this)
+    recentsSeeder = com.searchlauncher.app.data.RecentsSeeder(this, historyRepository)
     com.searchlauncher.app.ui.browser.BuiltInBrowser.keepInSync(this)
     com.searchlauncher.app.ui.browser.DesktopSites.keepInSync(this)
     CoroutineScope(Dispatchers.IO).launch { wallpaperRepository.normalizeStoredWallpapers() }
     CoroutineScope(Dispatchers.IO).launch { searchRepository.initialize() }
+    CoroutineScope(Dispatchers.IO).launch { recentsSeeder.refresh() }
     // Every add, edit, removal or reset of a search shortcut has to reach the search index, or a
     // removed shortcut keeps turning up in results until the next full reindex.
     CoroutineScope(Dispatchers.IO).launch {
