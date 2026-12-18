@@ -448,7 +448,7 @@ fun SettingsScreen(
 
           PermissionStatus(
             title = "Usage Access",
-            description = "Required to accurately detect when the keyboard is open.",
+            description = "Fills recents with your most used apps on a fresh install.",
             granted = rememberPermissionState { hasUsageStatsPermission(context) }.value,
             onGrant = {
               val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
