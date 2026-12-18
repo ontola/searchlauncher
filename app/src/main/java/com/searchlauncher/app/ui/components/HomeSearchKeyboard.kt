@@ -184,8 +184,9 @@ fun HomeSearchKeyboard(
   // swipe swallowed the letter, so keyboard gestures need a clearly deliberate drag.
   val gestureSlop = with(density) { KEYBOARD_GESTURE_SLOP.toPx() }
   val homeSwipe by rememberLatest(onHomeSwipe)
+  val bottomSafeZone = rememberBottomSwipeSafeZone()
   val homeSwipeInput =
-    Modifier.pointerInput(density, gestureSlop) {
+    Modifier.pointerInput(density, gestureSlop, bottomSafeZone) {
       awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         var claimed = false
@@ -207,13 +208,17 @@ fun HomeSearchKeyboard(
           val amount = if (vertical) distance.y else distance.x
           if (!fired && abs(amount) >= with(density) { 32.dp.toPx() }) {
             fired = true
-            homeSwipe?.invoke(
+            val swipe =
               if (!vertical) {
                 if (amount < 0) KeyboardHomeSwipe.Left else KeyboardHomeSwipe.Right
               } else if (amount < 0) KeyboardHomeSwipe.Up
               else if (down.position.x < size.width / 2) KeyboardHomeSwipe.DownLeft
               else KeyboardHomeSwipe.DownRight
-            )
+            // A swipe up from the bottom row may be the system's home gesture. Keep claiming the
+            // touch so no key fires, but leave the swipe to the system.
+            if (swipe != KeyboardHomeSwipe.Up || !bottomSafeZone.contains(down.position)) {
+              homeSwipe?.invoke(swipe)
+            }
           }
           if (!change.pressed) break
         }
@@ -308,9 +313,11 @@ fun HomeSearchKeyboard(
     LocalKeyRollover provides rollover,
   ) {
     Surface(
-      modifier.then(
-        if (onHomeSwipe != null) homeSwipeInput else if (gesturesEnabled) swipeInput else Modifier
-      ),
+      modifier
+        .then(bottomSafeZone.modifier)
+        .then(
+          if (onHomeSwipe != null) homeSwipeInput else if (gesturesEnabled) swipeInput else Modifier
+        ),
       color = animatedKeyboardColor(MaterialTheme.colorScheme.surface),
       contentColor = animatedKeyboardColor(MaterialTheme.colorScheme.onSurface),
     ) {
