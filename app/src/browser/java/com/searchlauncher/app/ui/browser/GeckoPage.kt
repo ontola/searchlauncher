@@ -62,6 +62,17 @@ internal class GeckoPage(
   var awaitingPaint: Boolean by mutableStateOf(predecessor?.awaitingPaint ?: true)
     private set
 
+  /**
+   * Whether the tab preview may cover the page while [awaitingPaint]. The preview is there to hide
+   * Gecko's blank surface when a page comes (back) on screen. When Gecko resets its paint while the
+   * page is already on screen and drawn, mostly mid-scroll on pages with ads, the preview is a
+   * picture from another scroll position (often the top of the page) and Gecko usually keeps
+   * drawing under it, so the page seems to jump back and stop scrolling. Then the cover stays down
+   * and only the stuck-paint watch runs.
+   */
+  var coverWanted: Boolean by mutableStateOf(predecessor?.coverWanted ?: true)
+    private set
+
   /** When Gecko last dropped its paint, for hang reports. */
   private var awaitingPaintSince: Long =
     predecessor?.awaitingPaintSince ?: SystemClock.elapsedRealtime()
@@ -83,6 +94,16 @@ internal class GeckoPage(
    * tried only once and a paint after it can be told apart from one that came by itself.
    */
   private var drawingRestartedAt: Long? = null
+
+  /**
+   * Set while a page that has not drawn anything asks to open another app (the "Open another app?"
+   * question is up). Nothing is going to paint then, so the stuck-paint watch leaves it alone.
+   */
+  var leavingForApp: Boolean by mutableStateOf(false)
+    private set
+
+  /** Whether the page's first address was handed to Gecko yet, for hang reports. */
+  private var pageRequested: Boolean = predecessor?.pageRequested ?: (suppliedSession != null)
 
   /** The automatic Sentry report for the current stuck episode, linked from the user's report. */
   var hangEventId: String? = null
@@ -121,6 +142,8 @@ internal class GeckoPage(
   private var lastAutomaticRecoveryAt: Long? = null
   private var recoveryJob: Job? = null
   private var closed = false
+  /** When this page was last put on screen, see [onPaintStatusReset]. */
+  private var shownSince: Long? = null
   /** When this page was last hidden, for the reload log. */
   private var hiddenSince: Long? = null
 
@@ -171,6 +194,7 @@ internal class GeckoPage(
           navigationGeneration++
           tab.pageDrawn = false
           loading = true
+          leavingForApp = false
           error = null
           failedUrl = null
           progress = 0
@@ -210,6 +234,16 @@ internal class GeckoPage(
         }
 
         override fun onPaintStatusReset(session: GeckoSession) {
+          // A page on screen that had drawn (or was already uncovered for an earlier reset) keeps
+          // showing what Gecko draws; see [coverWanted].
+          // Resets that come with showing the page again are left alone: those want the cover.
+          val shownFor = shownSince?.let { SystemClock.elapsedRealtime() - it } ?: 0L
+          val onScreen =
+            shownFor >= SHOWN_BEFORE_UNCOVERED_RESET_MS &&
+              hasRenderedDocument &&
+              !loading &&
+              !awaitingInitialLocation
+          coverWanted = !(onScreen && (!awaitingPaint || !coverWanted))
           awaitingPaint = true
           awaitingPaintSince = SystemClock.elapsedRealtime()
           tab.pageDrawn = false
@@ -335,6 +369,7 @@ internal class GeckoPage(
           val uri = Uri.parse(request.uri)
           if (!privateMode && GeckoAddons.isInstallUrl(uri)) {
             GeckoAddons.install(activity, request.uri)
+            if (!hasRenderedDocument) loading = false
             return GeckoResult.deny()
           }
           if (uri.scheme in listOf("http", "https")) {
@@ -344,18 +379,27 @@ internal class GeckoPage(
             // Script/redirect handoffs remain allowed for login flows such as DigiD.
             // Not back to the site the user opened here, though: that is where sign-in ends up.
             if (request.isDirectNavigation) chosenHost = uri.host
-            else if (mayLeaveForApp(uri, chosenHost) && openVerifiedAppLink(activity, uri))
+            else if (mayLeaveForApp(uri, chosenHost) && openVerifiedAppLink(activity, uri)) {
+              leftForApp(uri, opened = true)
               return GeckoResult.deny()
+            }
             return null
           }
           if (uri.scheme in listOf("about", "data", "blob", "resource")) return null
           if (uri.scheme in listOf("file", "content", "javascript")) return GeckoResult.deny()
           val answer = GeckoResult<AllowOrDeny>()
+          if (!hasRenderedDocument) leavingForApp = true
           AlertDialog.Builder(activity)
             .setTitle("Open another app?")
             .setMessage("${Uri.parse(tab.url).host ?: "This page"} wants to open an external app.")
-            .setNegativeButton("Cancel") { _, _ -> answer.complete(AllowOrDeny.DENY) }
-            .setOnCancelListener { answer.complete(AllowOrDeny.DENY) }
+            .setNegativeButton("Cancel") { _, _ ->
+              answer.complete(AllowOrDeny.DENY)
+              leftForApp(uri, opened = false)
+            }
+            .setOnCancelListener {
+              answer.complete(AllowOrDeny.DENY)
+              leftForApp(uri, opened = false)
+            }
             .setPositiveButton("Open") { _, _ ->
               val opened =
                 runCatching {
@@ -375,6 +419,7 @@ internal class GeckoPage(
               if (!opened)
                 Toast.makeText(activity, "No app could open this link", Toast.LENGTH_LONG).show()
               answer.complete(AllowOrDeny.DENY)
+              leftForApp(uri, opened)
             }
             .show()
           return answer
@@ -412,6 +457,35 @@ internal class GeckoPage(
           return null
         }
       }
+  }
+
+  /**
+   * A navigation of this page went to another app (or was meant to) instead of loading here.
+   *
+   * A page that shows a document keeps showing it. One that never drew anything stays blank, and
+   * the stuck-paint watch used to call that "not responding" (Q-Park: its payment return page
+   * redirects to a qpark:// link, in a tab the bank app opened just for that redirect). Like
+   * Chrome, a tab that only existed to pass the link on closes once the app has opened. Otherwise
+   * the page says what happened instead of staying blank.
+   */
+  private fun leftForApp(target: Uri, opened: Boolean) {
+    leavingForApp = false
+    if (hasRenderedDocument || closed) return
+    loading = false
+    BrowserReloadLog.record(
+      activity,
+      if (opened) "page handed to another app" else "page wanted another app",
+      target.scheme ?: "unknown",
+    )
+    if (opened && !canGoBack) {
+      activity.finishAndRemoveTask()
+      return
+    }
+    failedUrl = tab.url
+    error =
+      if (opened) "This page continued in another app and has nothing to show here."
+      else
+        "This page wanted to continue in another app (${target.scheme}:) and has nothing to show here."
   }
 
   fun appDisplayMode(url: String = tab.url): Int {
@@ -504,6 +578,7 @@ internal class GeckoPage(
       )
     }
     awaitingPaint = false
+    coverWanted = true
     tab.pageDrawn = true
     watchComposites(false)
     if (notResponding) {
@@ -654,8 +729,11 @@ internal class GeckoPage(
       put("awaiting_paint_s", ((now - awaitingPaintSince) / 1000).toString())
       put("not_responding", notResponding.toString())
       put("page_drawn", tab.pageDrawn.toString())
+      put("cover_wanted", coverWanted.toString())
       put("has_rendered_document", hasRenderedDocument.toString())
       put("awaiting_initial_location", awaitingInitialLocation.toString())
+      put("page_requested", pageRequested.toString())
+      put("leaving_for_app", leavingForApp.toString())
       put("loading", loading.toString())
       put("progress", progress.toString())
       put("error", error ?: "none")
@@ -700,12 +778,15 @@ internal class GeckoPage(
 
   fun setVisible(visible: Boolean) {
     shown = visible
+    shownSince = if (visible) shownSince ?: SystemClock.elapsedRealtime() else null
     hiddenSince = if (visible) null else hiddenSince ?: SystemClock.elapsedRealtime()
     retainIfFavorite()
     if (visible) GeckoEnvironment.retainRecent(session)
     else {
       touching = false
       scrollCapture?.cancel()
+      // Coming back to a page that has not drawn yet shows its preview, not a blank surface.
+      coverWanted = true
     }
     if (!privateMode) {
       if (visible) BrowserCrashGuard.shown(activity, tab.id)
@@ -728,6 +809,8 @@ internal class GeckoPage(
     if (Uri.parse(tab.url).host != Uri.parse(url).host) tab.favicon = null
     tab.url = url
     awaitingInitialLocation = url != "about:blank"
+    leavingForApp = false
+    pageRequested = true
     if (reopening) {
       navigationGeneration++
       tab.pageDrawn = false
@@ -757,6 +840,12 @@ internal class GeckoPage(
     if (!session.isOpen) session.open(runtime)
     setVisible(activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
     favicons?.restoreCached()
+    if (suppliedSession == null && initialUrl != "about:blank") {
+      // Until Gecko starts the page this is loading too, not a page that stopped drawing: on a slow
+      // phone the first page of a fresh process can take seconds before Gecko reports anything.
+      loading = true
+      progress = 0
+    }
     val generation = ++loadGeneration
     preparePage { if (generation == loadGeneration) loadInitialPage() }
   }
@@ -774,6 +863,7 @@ internal class GeckoPage(
 
   private fun loadInitialPage() {
     if (suppliedSession != null) return
+    pageRequested = true
     val restored =
       if (!privateMode)
         runCatching {
@@ -975,6 +1065,8 @@ internal class GeckoPage(
   companion object {
     /** Least time between two [checkPixels] runs started by composites or touches. */
     private const val PIXEL_CHECK_INTERVAL_MS = 700L
+    /** How long a page must have been on screen before a paint reset leaves the cover down. */
+    private const val SHOWN_BEFORE_UNCOVERED_RESET_MS = 1_500L
     private const val UNCLAIMED_HANDOVER_MS = 10_000L
     private val handedOver = mutableMapOf<Long, GeckoPage>()
   }

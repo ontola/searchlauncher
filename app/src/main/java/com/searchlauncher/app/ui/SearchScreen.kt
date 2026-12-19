@@ -127,6 +127,7 @@ import com.searchlauncher.app.ui.components.BookmarkDialog
 import com.searchlauncher.app.ui.components.ConsentDialog
 import com.searchlauncher.app.ui.components.FAVORITES_MAX_ROWS_AUTO
 import com.searchlauncher.app.ui.components.FavoritesRow
+import com.searchlauncher.app.ui.components.MostUsedAppsPill
 import com.searchlauncher.app.ui.components.PrivacyPolicyDialog
 import com.searchlauncher.app.ui.components.ResultMenuActions
 import com.searchlauncher.app.ui.components.SearchChromeBar
@@ -140,6 +141,7 @@ import com.searchlauncher.app.ui.components.builtInHomeKeyboardVisible
 import com.searchlauncher.app.ui.components.favoritesMaxRowsForBar
 import com.searchlauncher.app.ui.components.homeWidgetsEnabled
 import com.searchlauncher.app.ui.components.loadPrivacyPolicyText
+import com.searchlauncher.app.ui.components.openUsageAccessSettings
 import com.searchlauncher.app.ui.components.revealResult
 import com.searchlauncher.app.ui.onboarding.OnboardingManager
 import com.searchlauncher.app.ui.onboarding.OnboardingStep
@@ -448,6 +450,7 @@ fun SearchScreen(
 
   val openTabRecents = openTabsAsRecents(context)
   val historyEntries by app.historyRepository.historyEntries.collectAsState()
+  val showUsagePill by app.recentsSeeder.showUsagePill.collectAsState()
   val displayedFavorites =
     remember(favorites, treatFavoritedSitesAsApps) {
       collapsePinnedSites(favorites, treatFavoritedSitesAsApps)
@@ -2553,48 +2556,57 @@ fun SearchScreen(
                       },
                     )
                   } else {
-                    FavoritesRow(
-                      favorites = displayedFavorites,
-                      history = historyItems,
-                      historyLimit = historyLimit,
-                      minIconSizeSetting = minIconSizeSetting,
-                      maxRows = favoritesMaxRowsForBar(false, favoritesMaxRows),
-                      onLaunch = { result ->
-                        if (result is SearchResult.SearchIntent) {
-                          searchRepository.reportUsageAsync(result.namespace, result.id)
-                          onQueryChange(result.trigger + " ")
-                        } else {
-                          resultLauncher.launch(result, reportUsage = true)
-                          onDismiss()
-                        }
-                      },
-                      onToggleFavorite = { result ->
-                        scope.launch {
-                          searchRepository.pinOrUnpinFavorite(result, treatFavoritedSitesAsApps)
-                          onboardingManager.markStepComplete(OnboardingStep.AddFavorite)
-                        }
-                      },
-                      isItemFavorite = { result ->
-                        isDisplayedAsFavorite(
-                          result,
-                          favorites,
-                          favoriteIds,
-                          treatFavoritedSitesAsApps,
+                    Column {
+                      if (showUsagePill && historyLimit != 0) {
+                        MostUsedAppsPill(
+                          onClick = { openUsageAccessSettings(context) },
+                          onDismiss = { app.recentsSeeder.dismissUsagePill() },
                         )
-                      },
-                      onReorder = { newOrder ->
-                        app.favoritesRepository.updateOrder(newOrder)
-                        scope.launch {
-                          onboardingManager.markStepComplete(OnboardingStep.ReorderFavorites)
-                        }
-                      },
-                      onCapacityChanged = { limit ->
-                        searchRepository.updateObservedHistoryLimit(limit)
-                      },
-                      // The same menu the results list offers, so long-pressing an app here and
-                      // long-pressing it in the results are the same gesture with the same answer.
-                      menuActions = { result -> menuActionsFor(result, -1) },
-                    )
+                      }
+                      FavoritesRow(
+                        favorites = displayedFavorites,
+                        history = historyItems,
+                        historyLimit = historyLimit,
+                        minIconSizeSetting = minIconSizeSetting,
+                        maxRows = favoritesMaxRowsForBar(false, favoritesMaxRows),
+                        onLaunch = { result ->
+                          if (result is SearchResult.SearchIntent) {
+                            searchRepository.reportUsageAsync(result.namespace, result.id)
+                            onQueryChange(result.trigger + " ")
+                          } else {
+                            resultLauncher.launch(result, reportUsage = true)
+                            onDismiss()
+                          }
+                        },
+                        onToggleFavorite = { result ->
+                          scope.launch {
+                            searchRepository.pinOrUnpinFavorite(result, treatFavoritedSitesAsApps)
+                            onboardingManager.markStepComplete(OnboardingStep.AddFavorite)
+                          }
+                        },
+                        isItemFavorite = { result ->
+                          isDisplayedAsFavorite(
+                            result,
+                            favorites,
+                            favoriteIds,
+                            treatFavoritedSitesAsApps,
+                          )
+                        },
+                        onReorder = { newOrder ->
+                          app.favoritesRepository.updateOrder(newOrder)
+                          scope.launch {
+                            onboardingManager.markStepComplete(OnboardingStep.ReorderFavorites)
+                          }
+                        },
+                        onCapacityChanged = { limit ->
+                          searchRepository.updateObservedHistoryLimit(limit)
+                        },
+                        // The same menu the results list offers, so long-pressing an app here and
+                        // long-pressing it in the results are the same gesture with the same
+                        // answer.
+                        menuActions = { result -> menuActionsFor(result, -1) },
+                      )
+                    }
                   }
                 }
                 Spacer(modifier = Modifier.height(2.dp))

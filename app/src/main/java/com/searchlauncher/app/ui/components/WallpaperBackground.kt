@@ -266,15 +266,25 @@ fun WallpaperBackground(
   LifecycleEventEffect(Lifecycle.Event.ON_STOP) { activeWidgetId = -1 }
 
   val currentOnGesture by androidx.compose.runtime.rememberUpdatedState(onGesture)
+  val bottomSafeZone = rememberBottomSwipeSafeZone()
   Box(
     modifier =
       modifier
         .fillMaxSize()
-        .pointerInput(Unit) {
+        .then(bottomSafeZone.modifier)
+        .pointerInput(bottomSafeZone) {
           // One action per gesture: an "open an app" or wallpaper action firing on every drag
           // event would launch twice or skip several backgrounds.
           var fired = false
-          detectDragGestures(onDragStart = { fired = false }) { change, dragAmount ->
+          var nearBottomEdge = false
+          detectDragGestures(
+            onDragStart = { start ->
+              fired = false
+              // The drag starts after the touch slop, already a little above where the finger
+              // went down, so widen the zone by that much.
+              nearBottomEdge = bottomSafeZone.contains(start, slackPx = viewConfiguration.touchSlop)
+            }
+          ) { change, dragAmount ->
             if (fired) return@detectDragGestures
             val gesture =
               when {
@@ -290,7 +300,10 @@ fun WallpaperBackground(
               }
             if (gesture != null) {
               fired = true
-              currentOnGesture(gesture)
+              // Near the bottom edge a swipe up may be the system's home gesture.
+              if (gesture != com.searchlauncher.app.ui.HomeGesture.SwipeUp || !nearBottomEdge) {
+                currentOnGesture(gesture)
+              }
             }
           }
         }

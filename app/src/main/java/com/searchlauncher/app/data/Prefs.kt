@@ -98,6 +98,15 @@ object Prefs {
     const val IDS = "history_ids"
     /** Last-used millis keyed by the same ids as [IDS], so recents can mix with open tabs. */
     const val TIMES = "history_times"
+    /** Ids put in recents by [RecentsSeeder] rather than by a launch, as a JSON array. */
+    const val SEEDED_IDS = "seeded_ids"
+    /**
+     * Where the seeded ids came from: `defaults`, `usage`, or `none` for an install that had
+     * history.
+     */
+    const val SEED_SOURCE = "seed_source"
+    /** The user closed the "most used apps" pill above the recents row. */
+    const val SEED_PILL_DISMISSED = "seed_pill_dismissed"
   }
 
   /** Last-used chat app per contact (keys are contact ids, so no fixed key names). */
