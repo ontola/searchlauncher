@@ -1,0 +1,1 @@
+New in Settings > Theme: a Search bar opacity slider. Turn it down to let your wallpaper show through the search bar on the home screen; text and icons stay solid, and the bar stays solid over web pages.

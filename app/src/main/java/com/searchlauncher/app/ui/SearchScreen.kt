@@ -494,6 +494,13 @@ fun SearchScreen(
   val themeSaturation = appearance.saturation
   val darkMode = appearance.darkMode
   val isOled = appearance.oled
+  val searchBarOpacity by
+    remember {
+        context.dataStore.data.map {
+          (it[PreferencesKeys.SEARCH_BAR_OPACITY] ?: 1f).coerceIn(0f, 1f)
+        }
+      }
+      .collectAsState(initial = 1f)
   val showWidgetsSetting by
     remember { context.dataStore.data.map { it[PreferencesKeys.SHOW_WIDGETS] ?: true } }
       .collectAsState(initial = true)
@@ -2621,7 +2628,14 @@ fun SearchScreen(
                     // the tab's own window opens onto it without a transition of its own.
                     onOpenLastTab = { BrowserTabTasks.openNewestTab(context) },
                   ),
-              color = MaterialTheme.colorScheme.surface,
+              // Tonal elevation only tints the exact surface color, so the tint is applied here
+              // before the alpha; the user's opacity only reaches the background, never the text.
+              // As a browser overlay the bar stays solid: a page behind it would be unreadable.
+              color =
+                MaterialTheme.colorScheme
+                  .surfaceColorAtElevation(3.dp)
+                  .copy(alpha = if (chromeBarColor != null) 1f else searchBarOpacity),
+              tonalElevation = 0.dp,
               contentColor = MaterialTheme.colorScheme.onSurface,
               // As a browser overlay the bar floats over the page, which may be the exact same
               // color — a shadow keeps it readable as its own layer.
