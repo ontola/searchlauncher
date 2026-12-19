@@ -19,6 +19,8 @@ import org.mozilla.geckoview.GeckoSessionSettings
 
 /** Created on first browser use, never on the launcher's startup path. One runtime per process. */
 internal object GeckoEnvironment {
+  /** Longest a page waits for the site icon and appearance extension before it loads. */
+  private const val METADATA_WAIT_MS = 3_000L
   private var instance: GeckoRuntime? = null
   private val preferenceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
   private var observingAppearance = false
@@ -114,6 +116,25 @@ internal object GeckoEnvironment {
             runtime.webExtensionController.setAllowedInPrivateBrowsing(installed!!, true)
           }
           .also { iconExtension = it }
+    // The page waits for its icon and appearance bridge, but not for ever: should Gecko never
+    // settle the extension, the page loads without it (no site icon or theme colour).
+    var proceeded = false
+    fun proceed() {
+      if (proceeded || !session.isOpen) return
+      proceeded = true
+      ready()
+    }
+    android.os
+      .Handler(android.os.Looper.getMainLooper())
+      .postDelayed(
+        {
+          if (!proceeded) {
+            android.util.Log.w("GeckoFavicons", "Page icon bridge not ready; loading the page")
+            proceed()
+          }
+        },
+        METADATA_WAIT_MS,
+      )
     extension.accept(
       { installed ->
         if (session.isOpen) {
@@ -126,12 +147,12 @@ internal object GeckoEnvironment {
               "page_appearance",
             )
           }
-          ready()
+          proceed()
         }
       },
       { failure ->
         android.util.Log.w("GeckoFavicons", "Could not install page icon bridge", failure)
-        if (session.isOpen) ready()
+        proceed()
       },
     )
   }

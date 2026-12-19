@@ -368,7 +368,10 @@ internal object BrowserEngine {
             // Swap directly; a fade would expose the compositor's temporary white surface.
             GeckoTabPreview(tab, Modifier.fillMaxSize())
           }
-          WatchForStuckPaint(page, suppressed = overview || page.showDownloads || swipe.inMotion)
+          WatchForStuckPaint(
+            page,
+            suppressed = overview || page.showDownloads || swipe.inMotion || page.leavingForApp,
+          )
           if (page.notResponding && page.error == null && !overview && !page.showDownloads) {
             NotRespondingBar(
               onReload = page::reload,
