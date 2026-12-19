@@ -211,6 +211,11 @@ fun WallpaperBackground(
    * reported through [onGesture] instead, because the user gave them another action.
    */
   pagerFollowsSwipes: Boolean = true,
+  /**
+   * Report a double tap on the background through [onGesture]. Only on when the user gave it an
+   * action: listening for a second tap holds every single tap back until the double-tap timeout.
+   */
+  doubleTapEnabled: Boolean = false,
   savedUriResolved: Boolean = true,
   /**
    * Measured favorites bar plus search chrome. Extra favorites rows grow this; a one-row guess left
@@ -307,8 +312,12 @@ fun WallpaperBackground(
             }
           }
         }
-        .pointerInput(Unit) {
+        .pointerInput(doubleTapEnabled) {
           detectTapGestures(
+            onDoubleTap =
+              if (doubleTapEnabled) {
+                { currentOnGesture(com.searchlauncher.app.ui.HomeGesture.DoubleTap) }
+              } else null,
             onTap = {
               if (activeWidgetId != -1) {
                 // Tapping away from a widget being edited means "done". It leaves the editor and

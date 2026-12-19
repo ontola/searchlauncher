@@ -150,6 +150,7 @@ import com.searchlauncher.app.ui.onboarding.nextOnboardingStep
 import com.searchlauncher.app.ui.onboarding.resolveSeparateShade
 import com.searchlauncher.app.ui.theme.SearchLauncherTheme
 import com.searchlauncher.app.util.MathEvaluator
+import com.searchlauncher.app.util.ScreenLockService
 import com.searchlauncher.app.util.SystemUtils
 import com.searchlauncher.app.util.traceAsyncSection
 import com.searchlauncher.app.util.traceSection
@@ -1104,6 +1105,8 @@ fun SearchScreen(
     }
   }
 
+  var showScreenLockPrompt by remember { mutableStateOf(false) }
+
   fun performHomeGesture(gesture: HomeGesture) {
     val binding = gestureBindings[gesture] ?: return
     val action =
@@ -1136,7 +1139,15 @@ fun SearchScreen(
           context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
       }
+      GestureAction.LockScreen -> {
+        // Turned off in system settings since it was chosen, or not turned on yet: explain again.
+        if (!ScreenLockService.lock()) showScreenLockPrompt = true
+      }
     }
+  }
+
+  if (showScreenLockPrompt) {
+    ScreenLockDisclosureDialog(onDismiss = { showScreenLockPrompt = false })
   }
 
   LaunchedEffect(query) {
@@ -1990,6 +2001,9 @@ fun SearchScreen(
             onScrollInProgressChanged = { wallpaperInMotion = it },
             onGesture = ::performHomeGesture,
             pagerFollowsSwipes = teachBackgroundSwipe,
+            doubleTapEnabled =
+              gestureBindings[HomeGesture.DoubleTap]?.action?.let { it != GestureAction.Nothing }
+                ?: false,
           )
 
           TutorialOverlay(

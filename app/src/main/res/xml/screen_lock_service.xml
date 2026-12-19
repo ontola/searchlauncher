@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only used to lock the screen from a home-screen gesture. It listens to no events and cannot
+     read what is on the screen. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:canRetrieveWindowContent="false"
+    android:description="@string/screen_lock_service_description"
+    android:isAccessibilityTool="false"
+    android:notificationTimeout="0" />
