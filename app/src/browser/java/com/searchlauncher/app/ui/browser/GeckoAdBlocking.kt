@@ -15,6 +15,8 @@ import org.mozilla.geckoview.WebExtension
 
 /** Routes Gecko's network requests through the same filter list and settings as WebView. */
 internal object GeckoAdBlocking {
+  /** Longest a page waits for the ad filtering extension before it loads without it. */
+  private const val MAX_WAIT_MS = 3_000L
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
   private var installation: Deferred<Unit>? = null
   private var enabled = true
@@ -26,7 +28,10 @@ internal object GeckoAdBlocking {
         ?: scope
           .async {
             enabled = app.dataStore.data.first()[PreferencesKeys.AD_BLOCK_ENABLED] ?: true
-            if (enabled) AdBlocker.ensureLoaded(app)
+            // The filter list loads beside the page, never before it: when the cached list is
+            // missing or a week old, ensureLoaded downloads it, and pages used to wait for that.
+            // On slow mobile data a fresh tab then sat blank for many seconds without even
+            // starting its page, and was reported as not responding.
             scope.launch {
               app.dataStore.data.collect {
                 enabled = it[PreferencesKeys.AD_BLOCK_ENABLED] ?: true
@@ -70,8 +75,15 @@ internal object GeckoAdBlocking {
           }
           .also { installation = it }
     scope.launch {
-      runCatching { pending.await() }
-        .onFailure { Log.e("GeckoAdBlocking", "Could not initialize ad filtering", it) }
+      // Gecko installs the extension in its own time. Should that stall, pages load without
+      // filtering rather than not at all; the installation goes on and filters later requests.
+      val settled =
+        withTimeoutOrNull(MAX_WAIT_MS) {
+          runCatching { pending.await() }
+            .onFailure { Log.e("GeckoAdBlocking", "Could not initialize ad filtering", it) }
+        }
+      if (settled == null)
+        Log.w("GeckoAdBlocking", "Ad filtering not ready; loading the page anyway")
       ready()
     }
   }
