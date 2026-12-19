@@ -62,6 +62,17 @@ internal class GeckoPage(
   var awaitingPaint: Boolean by mutableStateOf(predecessor?.awaitingPaint ?: true)
     private set
 
+  /**
+   * Whether the tab preview may cover the page while [awaitingPaint]. The preview is there to hide
+   * Gecko's blank surface when a page comes (back) on screen. When Gecko resets its paint while the
+   * page is already on screen and drawn, mostly mid-scroll on pages with ads, the preview is a
+   * picture from another scroll position (often the top of the page) and Gecko usually keeps
+   * drawing under it, so the page seems to jump back and stop scrolling. Then the cover stays down
+   * and only the stuck-paint watch runs.
+   */
+  var coverWanted: Boolean by mutableStateOf(predecessor?.coverWanted ?: true)
+    private set
+
   /** When Gecko last dropped its paint, for hang reports. */
   private var awaitingPaintSince: Long =
     predecessor?.awaitingPaintSince ?: SystemClock.elapsedRealtime()
@@ -121,6 +132,8 @@ internal class GeckoPage(
   private var lastAutomaticRecoveryAt: Long? = null
   private var recoveryJob: Job? = null
   private var closed = false
+  /** When this page was last put on screen, see [onPaintStatusReset]. */
+  private var shownSince: Long? = null
   /** When this page was last hidden, for the reload log. */
   private var hiddenSince: Long? = null
 
@@ -210,6 +223,16 @@ internal class GeckoPage(
         }
 
         override fun onPaintStatusReset(session: GeckoSession) {
+          // A page on screen that had drawn (or was already uncovered for an earlier reset) keeps
+          // showing what Gecko draws; see [coverWanted].
+          // Resets that come with showing the page again are left alone: those want the cover.
+          val shownFor = shownSince?.let { SystemClock.elapsedRealtime() - it } ?: 0L
+          val onScreen =
+            shownFor >= SHOWN_BEFORE_UNCOVERED_RESET_MS &&
+              hasRenderedDocument &&
+              !loading &&
+              !awaitingInitialLocation
+          coverWanted = !(onScreen && (!awaitingPaint || !coverWanted))
           awaitingPaint = true
           awaitingPaintSince = SystemClock.elapsedRealtime()
           tab.pageDrawn = false
@@ -504,6 +527,7 @@ internal class GeckoPage(
       )
     }
     awaitingPaint = false
+    coverWanted = true
     tab.pageDrawn = true
     watchComposites(false)
     if (notResponding) {
@@ -654,6 +678,7 @@ internal class GeckoPage(
       put("awaiting_paint_s", ((now - awaitingPaintSince) / 1000).toString())
       put("not_responding", notResponding.toString())
       put("page_drawn", tab.pageDrawn.toString())
+      put("cover_wanted", coverWanted.toString())
       put("has_rendered_document", hasRenderedDocument.toString())
       put("awaiting_initial_location", awaitingInitialLocation.toString())
       put("loading", loading.toString())
@@ -700,12 +725,15 @@ internal class GeckoPage(
 
   fun setVisible(visible: Boolean) {
     shown = visible
+    shownSince = if (visible) shownSince ?: SystemClock.elapsedRealtime() else null
     hiddenSince = if (visible) null else hiddenSince ?: SystemClock.elapsedRealtime()
     retainIfFavorite()
     if (visible) GeckoEnvironment.retainRecent(session)
     else {
       touching = false
       scrollCapture?.cancel()
+      // Coming back to a page that has not drawn yet shows its preview, not a blank surface.
+      coverWanted = true
     }
     if (!privateMode) {
       if (visible) BrowserCrashGuard.shown(activity, tab.id)
@@ -975,6 +1003,8 @@ internal class GeckoPage(
   companion object {
     /** Least time between two [checkPixels] runs started by composites or touches. */
     private const val PIXEL_CHECK_INTERVAL_MS = 700L
+    /** How long a page must have been on screen before a paint reset leaves the cover down. */
+    private const val SHOWN_BEFORE_UNCOVERED_RESET_MS = 1_500L
     private const val UNCLAIMED_HANDOVER_MS = 10_000L
     private val handedOver = mutableMapOf<Long, GeckoPage>()
   }

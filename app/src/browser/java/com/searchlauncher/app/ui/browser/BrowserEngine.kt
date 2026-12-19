@@ -357,7 +357,13 @@ internal object BrowserEngine {
                 }
               },
           )
-          if (page.awaitingPaint && page.error == null && !overview && !page.showDownloads) {
+          if (
+            page.awaitingPaint &&
+              page.coverWanted &&
+              page.error == null &&
+              !overview &&
+              !page.showDownloads
+          ) {
             // Retain the same page preview used by home until Gecko has painted on resume.
             // Swap directly; a fade would expose the compositor's temporary white surface.
             GeckoTabPreview(tab, Modifier.fillMaxSize())
