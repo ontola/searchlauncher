@@ -534,8 +534,7 @@ private const val DISMISS_FRACTION = 0.25f
 /**
  * The tab counter: a small outlined square holding the number of open tabs, which opens the
  * overview. Quiet on purpose — this reports what is open, so it should read as a count rather than
- * as a notification demanding attention. It is also the only way to reach the overview by tapping;
- * the up-swipe that opens it is not something anyone would find on their own.
+ * as a notification demanding attention. It is the way to reach the overview.
  */
 @Composable
 internal fun BrowserTabsButton(tabCount: Int, onClick: () -> Unit) {
