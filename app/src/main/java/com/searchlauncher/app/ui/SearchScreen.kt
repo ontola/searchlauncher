@@ -1323,11 +1323,17 @@ fun SearchScreen(
 
   // Tapping the field when it is already focused produces no focus change, so nothing would
   // re-open a dismissed keyboard; show it explicitly on every press.
-  LaunchedEffect(searchFieldInteractionSource, useBuiltInKeyboard) {
+  LaunchedEffect(searchFieldInteractionSource, useBuiltInKeyboard, keyboardShowsOnTap) {
     searchFieldInteractionSource.interactions.collect { interaction ->
       if (interaction is androidx.compose.foundation.interaction.PressInteraction.Release) {
-        focusRequester.requestFocus()
-        if (!useBuiltInKeyboard) Ime.show(view) else keyboardTapped = true
+        if (keyboardShowsOnTap && keyboardTapped) {
+          // A second tap on the bar puts the keys away again and lets go of the field.
+          keyboardTapped = false
+          focusManager.clearFocus()
+        } else {
+          focusRequester.requestFocus()
+          if (!useBuiltInKeyboard) Ime.show(view) else keyboardTapped = true
+        }
       }
     }
   }
@@ -1581,11 +1587,31 @@ fun SearchScreen(
           (1f - keyboardEntrance.value) * builtInKeyboardHeight.toPx()
         else 0f
     }
+  // With "Always show keyboard" off the keys slide in and out on home. Like the entrance above,
+  // the layout changes once and the keys and chrome are translated; while hiding, the keys stay
+  // laid out until they are off screen.
+  val keyboardReveal = remember { Animatable(if (builtInKeyboardVisible) 1f else 0f) }
+  LaunchedEffect(builtInKeyboardVisible, keyboardShowsOnTap) {
+    val target = if (builtInKeyboardVisible) 1f else 0f
+    if (keyboardShowsOnTap) {
+      keyboardReveal.animateTo(
+        target,
+        tween(180, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+      )
+    } else keyboardReveal.snapTo(target)
+  }
+  val keyboardHiding by remember { derivedStateOf { keyboardReveal.value > 0f } }
+  val keyboardLaidOut = builtInKeyboardVisible || (keyboardShowsOnTap && keyboardHiding)
+  val keyboardRevealOffset =
+    Modifier.graphicsLayer {
+      translationY =
+        if (keyboardShowsOnTap) (1f - keyboardReveal.value) * builtInKeyboardHeight.toPx() else 0f
+    }
   val bottomPadding =
     with(density) {
       when {
         useBuiltInKeyboard ->
-          navigationBarBottomPx.toDp() + if (builtInKeyboardVisible) builtInKeyboardHeight else 0.dp
+          navigationBarBottomPx.toDp() + if (keyboardLaidOut) builtInKeyboardHeight else 0.dp
         else ->
           Ime.systemKeyboardChromeInsetPx(
               riseWithKeyboard = riseWithKeyboard,
@@ -1619,10 +1645,11 @@ fun SearchScreen(
   }
   val wallpaperBottomPadding =
     when {
+      // Hidden-until-tapped keys: the picture fills the screen and never moves as they come and
+      // go; the keys frost it instead.
+      keyboardShowsOnTap -> 0.dp
       frostedGlass && builtInKeyboardVisible && frostedPhotoBottomPadding != null ->
         with(density) { frostedPhotoBottomPadding!!.toDp() }
-      // Resting home shows the whole wallpaper; the keys rise over it rather than resizing it.
-      keyboardShowsOnTap -> with(density) { navigationBarBottomPx.toDp() }
       useBuiltInKeyboard -> builtInKeyboardHeight + with(density) { navigationBarBottomPx.toDp() }
       riseWithKeyboard || isMultiWindow -> bottomPadding
       else -> with(density) { reservedKeyboardHeightPx.toDp() }
@@ -1993,7 +2020,7 @@ fun SearchScreen(
       val homeSwipeOffset = Modifier.graphicsLayer { translationX = browserTabSwipe.offsetPx }
 
       val keyboardFrostTint = searchColors.surface.copy(alpha = searchBarOpacity)
-      val currentKeyboardVisible by rememberUpdatedState(builtInKeyboardVisible)
+      val currentKeyboardVisible by rememberUpdatedState(keyboardLaidOut)
       val currentKeyboardFrostTint by rememberUpdatedState(keyboardFrostTint)
       val currentResultsShown by rememberUpdatedState(searchResults.isNotEmpty())
       // SearchChromeBar's corner radius.
@@ -2333,10 +2360,11 @@ fun SearchScreen(
             Modifier.fillMaxSize()
               .then(homeSwipeOffset)
               .then(keyboardEntranceOffset)
+              .then(keyboardRevealOffset)
               .then(
                 if (useBuiltInKeyboard) {
                   Modifier.navigationBarsPadding()
-                    .padding(bottom = if (builtInKeyboardVisible) builtInKeyboardHeight else 0.dp)
+                    .padding(bottom = if (keyboardLaidOut) builtInKeyboardHeight else 0.dp)
                 } else Modifier.padding(bottom = bottomPadding)
               )
               .statusBarsPadding()
@@ -2935,13 +2963,14 @@ fun SearchScreen(
           ),
         )
       }
-      if (builtInKeyboardVisible) {
+      if (keyboardLaidOut) {
         MaterialTheme(colorScheme = searchColors) {
           com.searchlauncher.app.ui.components.HomeSearchKeyboard(
             modifier =
               Modifier.align(Alignment.BottomCenter)
                 .then(homeSwipeOffset)
                 .then(keyboardEntranceOffset)
+                .then(keyboardRevealOffset)
                 .navigationBarsPadding()
                 .fillMaxWidth()
                 .height(builtInKeyboardHeight)
