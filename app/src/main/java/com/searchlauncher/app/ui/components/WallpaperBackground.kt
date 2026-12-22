@@ -230,6 +230,10 @@ internal fun WallpaperPager(
               transformOrigin = TransformOrigin(0.5f, 1f)
               // RenderEffect blur needs Android 12; older phones get a sharp reflection.
               renderEffect = BlurEffect(blurPx, blurPx, TileMode.Clamp)
+              // A blur draws past its layer's edges, and Clamp fills that margin with the edge
+              // color. Unclipped, that margin landed back over the photo as a flat band above the
+              // keys once flipped.
+              clip = true
             },
         )
         // A blurred copy of the same picture, shown only where the regions are. The regions stand
