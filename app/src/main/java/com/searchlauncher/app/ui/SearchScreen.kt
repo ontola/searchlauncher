@@ -499,10 +499,11 @@ fun SearchScreen(
   val searchBarOpacity by
     remember {
         context.dataStore.data.map {
-          (it[PreferencesKeys.SEARCH_BAR_OPACITY] ?: 1f).coerceIn(0f, 1f)
+          (it[PreferencesKeys.SEARCH_BAR_OPACITY] ?: PreferencesKeys.DEFAULT_SEARCH_BAR_OPACITY)
+            .coerceIn(0f, 1f)
         }
       }
-      .collectAsState(initial = 1f)
+      .collectAsState(initial = PreferencesKeys.DEFAULT_SEARCH_BAR_OPACITY)
   // One slider for everything: below 100% the search bar, the results and the keys (with the
   // navigation bar under them) all let the wallpaper through on the home screen.
   val seeThroughKeys = searchBarOpacity < 1f && showBackgroundImage

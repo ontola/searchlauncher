@@ -550,10 +550,11 @@ private fun SearchBarOpacitySetting() {
   val stored by
     remember {
         context.dataStore.data.map {
-          (it[PreferencesKeys.SEARCH_BAR_OPACITY] ?: 1f).coerceIn(0f, 1f)
+          (it[PreferencesKeys.SEARCH_BAR_OPACITY] ?: PreferencesKeys.DEFAULT_SEARCH_BAR_OPACITY)
+            .coerceIn(0f, 1f)
         }
       }
-      .collectAsState(initial = 1f)
+      .collectAsState(initial = PreferencesKeys.DEFAULT_SEARCH_BAR_OPACITY)
   // Follows the finger while dragging; written to disk once, when the drag ends.
   var dragging by remember { mutableStateOf<Float?>(null) }
   val value = dragging ?: stored
