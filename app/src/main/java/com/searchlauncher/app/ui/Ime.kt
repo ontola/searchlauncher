@@ -89,6 +89,10 @@ object Ime {
    * Home parks at [reservedPx] so the search bar and favorites do not travel with the keyboard
    * animation. Overlay search ([riseWithKeyboard]) and a tab that is opening still follow
    * [imeForLayoutPx] so the bar can ride the keys in or out.
+   *
+   * [keyboardDismissed] is the user putting the keys away on home (Back, or the keyboard's own hide
+   * button). Parking the bar then left it floating mid-screen over nothing, so it follows the keys
+   * down to the navigation bar instead, and parks again as soon as the keys are asked back.
    */
   fun systemKeyboardChromeInsetPx(
     riseWithKeyboard: Boolean,
@@ -98,12 +102,14 @@ object Ime {
     reservedPx: Int,
     navigationBarBottomPx: Int,
     overlayNavOverlapPx: Int,
+    keyboardDismissed: Boolean = false,
   ): Int =
     when {
       riseWithKeyboard ->
         maxOf(imeForLayoutPx, navigationBarBottomPx - overlayNavOverlapPx).coerceAtLeast(0)
       isMultiWindow -> imeForLayoutPx
       openingTab -> imeForLayoutPx
+      keyboardDismissed -> maxOf(imeForLayoutPx, navigationBarBottomPx)
       else -> maxOf(reservedPx, navigationBarBottomPx)
     }
 

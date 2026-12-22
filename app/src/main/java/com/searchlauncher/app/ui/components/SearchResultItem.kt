@@ -49,15 +49,19 @@ fun SearchResultItem(
   shortcutKey: ShortcutKey? = null,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
+  /** Over see-through results a solid highlight reads as a block; a light veil keeps the glass. */
+  seeThrough: Boolean = false,
 ) {
   var showMenu by remember { mutableStateOf(false) }
   val colors = MaterialTheme.colorScheme
   val highlightColor =
-    resultHighlightColor(
-      surface = colors.surface,
-      onSurface = colors.onSurface,
-      container = colors.secondaryContainer,
-    )
+    if (seeThrough) colors.onSurface.copy(alpha = 0.14f)
+    else
+      resultHighlightColor(
+        surface = colors.surface,
+        onSurface = colors.onSurface,
+        container = colors.secondaryContainer,
+      )
   val context = LocalContext.current
   val searchRepository = remember {
     (context.applicationContext as SearchLauncherApp).searchRepository

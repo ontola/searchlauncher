@@ -20,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.searchlauncher.app.ui.contentMaxWidth
@@ -32,10 +34,21 @@ fun SearchChromeBar(
   contentColor: Color = contentColorFor(color),
   tonalElevation: Dp = 3.dp,
   shadowElevation: Dp = 0.dp,
+  /** Where the rounded bar itself sits, without its side margins, in root coordinates. */
+  onBarBoundsInRoot: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null,
   content: @Composable RowScope.() -> Unit,
 ) {
   Surface(
-    modifier = modifier.fillMaxWidth().contentMaxWidth().padding(horizontal = 16.dp),
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .contentMaxWidth()
+        .padding(horizontal = 16.dp)
+        .then(
+          if (onBarBoundsInRoot != null)
+            Modifier.onGloballyPositioned { onBarBoundsInRoot(it.boundsInRoot()) }
+          else Modifier
+        ),
     shape = RoundedCornerShape(16.dp),
     color = color,
     contentColor = contentColor,

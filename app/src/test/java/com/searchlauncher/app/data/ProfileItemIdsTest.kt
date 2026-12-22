@@ -45,4 +45,12 @@ class ProfileItemIdsTest {
     assertNull(ProfileItemIds.user(context, "org.example@42/chat/id"))
     assertNull(ProfileItemIds.user(context, "org.example@invalid"))
   }
+
+  @Test
+  fun serialIsReadOnlyFromProfileIds() {
+    assertEquals(42L, ProfileItemIds.serial("org.example@42"))
+    assertEquals(42L, ProfileItemIds.serial("org.example@42/chat/id@123"))
+    assertNull(ProfileItemIds.serial("org.example"))
+    assertNull(ProfileItemIds.serial("org.example/chat/id@123"))
+  }
 }

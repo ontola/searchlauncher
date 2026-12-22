@@ -63,6 +63,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -127,6 +128,7 @@ import com.searchlauncher.app.ui.components.BookmarkDialog
 import com.searchlauncher.app.ui.components.ConsentDialog
 import com.searchlauncher.app.ui.components.FAVORITES_MAX_ROWS_AUTO
 import com.searchlauncher.app.ui.components.FavoritesRow
+import com.searchlauncher.app.ui.components.FrostedRegion
 import com.searchlauncher.app.ui.components.MostUsedAppsPill
 import com.searchlauncher.app.ui.components.PrivacyPolicyDialog
 import com.searchlauncher.app.ui.components.ResultMenuActions
@@ -150,6 +152,7 @@ import com.searchlauncher.app.ui.onboarding.nextOnboardingStep
 import com.searchlauncher.app.ui.onboarding.resolveSeparateShade
 import com.searchlauncher.app.ui.theme.SearchLauncherTheme
 import com.searchlauncher.app.util.MathEvaluator
+import com.searchlauncher.app.util.ScreenLockService
 import com.searchlauncher.app.util.SystemUtils
 import com.searchlauncher.app.util.traceAsyncSection
 import com.searchlauncher.app.util.traceSection
@@ -164,7 +167,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class)
+@OptIn(
+  ExperimentalComposeUiApi::class,
+  ExperimentalFoundationApi::class,
+  androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
+)
 @Composable
 fun SearchScreen(
   query: String,
@@ -287,13 +294,28 @@ fun SearchScreen(
         searchRepository.globalUsage(SearchOptions.NAMESPACE, it.id)
       }
     }
+  // Each icon is a PackageManager call that loads the searched app's resources, which on a slow
+  // phone is hundreds of milliseconds apiece. Done here in composition, for every shortcut, again
+  // after every launch (usageRevision reorders the bar), it froze the launcher for long enough to
+  // be killed (SEARCHLAUNCHER-M, -D). So the icons load once per shortcut list, off the main
+  // thread, and the bar shows the letter tiles until they arrive.
+  val searchOptionIcons by
+    produceState<Map<String, Drawable?>>(emptyMap(), searchShortcuts, iconGenerator) {
+      value =
+        withContext(Dispatchers.IO) {
+          searchShortcuts.associate { it.id to iconGenerator.getShortcutIcon(it, badged = true) }
+        }
+    }
   val searchOptionResults =
-    remember(searchOptionBar) {
+    remember(searchOptionBar, searchOptionIcons) {
       searchOptionBar
         .mapNotNull { entry -> (entry as? SearchOptions.QueryBarEntry.Option)?.shortcut }
         .associate { shortcut ->
           shortcut.id to
-            shortcut.toSearchIntent(iconGenerator.getShortcutIcon(shortcut, badged = true))
+            shortcut.toSearchIntent(
+              if (shortcut.id in searchOptionIcons) searchOptionIcons[shortcut.id]
+              else iconGenerator.getLetterTile(shortcut)
+            )
         }
     }
   val searchOptionFavoriteIds =
@@ -497,10 +519,25 @@ fun SearchScreen(
   val searchBarOpacity by
     remember {
         context.dataStore.data.map {
-          (it[PreferencesKeys.SEARCH_BAR_OPACITY] ?: 1f).coerceIn(0f, 1f)
+          (it[PreferencesKeys.SEARCH_BAR_OPACITY] ?: PreferencesKeys.DEFAULT_SEARCH_BAR_OPACITY)
+            .coerceIn(0f, 1f)
         }
       }
-      .collectAsState(initial = 1f)
+      .collectAsState(initial = PreferencesKeys.DEFAULT_SEARCH_BAR_OPACITY)
+  // One slider for everything: below 100% the search bar, the results and the keys (with the
+  // navigation bar under them) all let the wallpaper through on the home screen.
+  val seeThroughKeys = searchBarOpacity < 1f && showBackgroundImage
+  // Only a photo the launcher draws itself can be blurred or stretched; the system wallpaper sits
+  // behind the window, out of reach.
+  val frostedGlass = seeThroughKeys && folderImages.isNotEmpty()
+  // Where the search bar and the built-in keys sit, so the wallpaper can frost exactly that much.
+  // Kept in root coordinates next to the home screen's own origin: the tab swipe moves all three
+  // together, so the difference stays put. Only read while drawing.
+  var homeOriginInRoot by remember { mutableStateOf(Offset.Zero) }
+  var homeSizePx by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+  var chromeBarBoundsInRoot by remember { mutableStateOf(Rect.Zero) }
+  var keyboardBoundsInRoot by remember { mutableStateOf(Rect.Zero) }
+  var resultsBoundsInRoot by remember { mutableStateOf(Rect.Zero) }
   val showWidgetsSetting by
     remember { context.dataStore.data.map { it[PreferencesKeys.SHOW_WIDGETS] ?: true } }
       .collectAsState(initial = true)
@@ -592,15 +629,10 @@ fun SearchScreen(
       // Capturing when the drag starts both stalls that frame and can bake the incoming tab
       // into the image that is later supposed to show only home.
       kotlinx.coroutines.delay(120)
-      if (homePreviewLayer.size.width > 0 && homePreviewLayer.size.height > 0) {
-        val image =
-          try {
-            homePreviewLayer.toImageBitmap()
-          } catch (_: IllegalArgumentException) {
-            null
-          }
+      val image = homePreviewLayer.toImageBitmapOrNull()
+      if (image != null) {
         currentCoroutineContext().ensureActive()
-        if (image != null) com.searchlauncher.app.ui.browser.HomeSwipePreview.image = image
+        com.searchlauncher.app.ui.browser.HomeSwipePreview.image = image
       }
     }
   }
@@ -945,9 +977,10 @@ fun SearchScreen(
     val topResult = searchResults.getOrNull(keyboardSelectedIndex) ?: searchResults.firstOrNull()
     if (topResult == null) return
     if (topResult is SearchResult.SearchIntent) {
-      if (isFallbackMode && query.isNotEmpty()) {
-        // In fallback mode (e.g. random text), 'Go' should perform the search using the top
-        // shortcut, instead of just expanding the filter.
+      // Same rule as a tap: a search shortcut reached with a query that is not its own alias runs
+      // that query on it, so scrolling to Google and pressing Enter searches instead of swapping
+      // the query for "g ".
+      if (searchIntentRunsQuery(topResult, query, isFallbackMode)) {
         val shortcut =
           app.searchShortcutRepository.items.value.find { it.alias == topResult.trigger }
         if (shortcut != null) {
@@ -967,7 +1000,7 @@ fun SearchScreen(
           onQueryChange(topResult.trigger + " ")
         }
       } else {
-        // Normal mode: pressing enter on a shortcut expands it (sub-search)
+        // The query names the shortcut itself (its alias or title): expand it into a sub-search.
         onQueryChange(topResult.trigger + " ")
       }
     } else {
@@ -1111,6 +1144,8 @@ fun SearchScreen(
     }
   }
 
+  var showScreenLockPrompt by remember { mutableStateOf(false) }
+
   fun performHomeGesture(gesture: HomeGesture) {
     val binding = gestureBindings[gesture] ?: return
     val action =
@@ -1143,7 +1178,15 @@ fun SearchScreen(
           context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
       }
+      GestureAction.LockScreen -> {
+        // Turned off in system settings since it was chosen, or not turned on yet: explain again.
+        if (!ScreenLockService.lock()) showScreenLockPrompt = true
+      }
     }
+  }
+
+  if (showScreenLockPrompt) {
+    ScreenLockDisclosureDialog(onDismiss = { showScreenLockPrompt = false })
   }
 
   LaunchedEffect(query) {
@@ -1278,11 +1321,14 @@ fun SearchScreen(
       Ime.hide(view)
       return@LaunchedEffect
     }
-    runCatching { focusRequester.requestFocus() }
     if (useBuiltInKeyboard) {
+      // Keys that wait for a tap leave the field unfocused until then, or its cursor blinks in a
+      // bar with nothing to type with ([builtInKeysPutAway] below keeps it that way).
+      if (!keyboardShowsOnTap || keyboardTapped) runCatching { focusRequester.requestFocus() }
       Ime.hide(view)
       return@LaunchedEffect
     }
+    runCatching { focusRequester.requestFocus() }
     snapshotFlow { windowInfo.isWindowFocused }
       .collect { focused ->
         if (!focused || !shouldShowKeyboard.value) return@collect
@@ -1306,14 +1352,25 @@ fun SearchScreen(
 
   // Tapping the field when it is already focused produces no focus change, so nothing would
   // re-open a dismissed keyboard; show it explicitly on every press.
-  LaunchedEffect(searchFieldInteractionSource, useBuiltInKeyboard) {
+  LaunchedEffect(searchFieldInteractionSource, useBuiltInKeyboard, keyboardShowsOnTap) {
     searchFieldInteractionSource.interactions.collect { interaction ->
       if (interaction is androidx.compose.foundation.interaction.PressInteraction.Release) {
-        focusRequester.requestFocus()
-        if (!useBuiltInKeyboard) Ime.show(view) else keyboardTapped = true
+        if (keyboardShowsOnTap && keyboardTapped) {
+          // A second tap on the bar puts the keys away again and lets go of the field.
+          keyboardTapped = false
+          focusManager.clearFocus()
+        } else {
+          focusRequester.requestFocus()
+          if (!useBuiltInKeyboard) Ime.show(view) else keyboardTapped = true
+        }
       }
     }
   }
+
+  // The built-in keys put away (Back, a tap on empty home) take the field's focus with them, like
+  // the system keys do further down.
+  val builtInKeysPutAway = keyboardShowsOnTap && !keyboardTapped
+  LaunchedEffect(builtInKeysPutAway) { if (builtInKeysPutAway) focusManager.clearFocus() }
 
   // Query-independent fallback actions should never hold up the first matching result.
   var fallbackSearchShortcuts by remember { mutableStateOf<List<SearchResult>>(emptyList()) }
@@ -1525,6 +1582,36 @@ fun SearchScreen(
     }
   }
 
+  // Whether the user put the system keys away while on home. Parking the bar at the reserved
+  // height suits the moment of arriving (the keys are on their way); after a dismissal it left the
+  // bar floating mid-screen over nothing. Only a hide seen while resumed counts, after the keys
+  // were up: the keys leaving with the launcher, or not having arrived yet, keeps the bar parked.
+  val imeTargetUp = WindowInsets.imeAnimationTarget.getBottom(density) > 0
+  val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+  var imeSeenUp by remember { mutableStateOf(false) }
+  var systemKeyboardDismissed by remember { mutableStateOf(false) }
+  LaunchedEffect(imeTargetUp) {
+    if (imeTargetUp) {
+      imeSeenUp = true
+      systemKeyboardDismissed = false
+    } else if (
+      imeSeenUp && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+    ) {
+      systemKeyboardDismissed = true
+      // The field goes with the keys. Left focused, its cursor kept blinking in a bar nobody was
+      // typing in, and the IME stayed bound to it: the next tap brought the keys back to a field
+      // that, as far as the system knew, had never let go, and they would not leave again. A tap
+      // on the bar focuses it afresh and asks for the keys (see the press handler above).
+      focusManager.clearFocus()
+      Ime.hide(view)
+    }
+  }
+  androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+    imeSeenUp = imeTargetUp
+    systemKeyboardDismissed = false
+  }
+  LaunchedEffect(homeTrigger) { systemKeyboardDismissed = false }
+
   val reservedKeyboardHeightPx = Ime.reservedHeightPx(storedKeyboardHeight, screenHeightPx)
   val imeForLayoutPx = Ime.insetForLayoutPx(imeHeightPx, storedKeyboardHeight, screenHeightPx)
 
@@ -1564,11 +1651,34 @@ fun SearchScreen(
           (1f - keyboardEntrance.value) * builtInKeyboardHeight.toPx()
         else 0f
     }
+  // With "Always show keyboard" off the keys slide in and out on home. Like the entrance above,
+  // the layout changes once and the keys and chrome are translated; while hiding, the keys stay
+  // laid out until they are off screen.
+  val keyboardReveal = remember { Animatable(if (builtInKeyboardVisible) 1f else 0f) }
+  LaunchedEffect(builtInKeyboardVisible, keyboardShowsOnTap) {
+    val target = if (builtInKeyboardVisible) 1f else 0f
+    if (keyboardShowsOnTap) {
+      keyboardReveal.animateTo(
+        target,
+        tween(180, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+      )
+    } else keyboardReveal.snapTo(target)
+  }
+  val keyboardHiding by remember { derivedStateOf { keyboardReveal.value > 0f } }
+  val keyboardLaidOut = builtInKeyboardVisible || (keyboardShowsOnTap && keyboardHiding)
+  val keyboardRevealOffset =
+    Modifier.graphicsLayer {
+      translationY =
+        // Only while the keys are laid out: at rest without them, the chrome already sits low.
+        if (keyboardShowsOnTap && keyboardLaidOut)
+          (1f - keyboardReveal.value) * builtInKeyboardHeight.toPx()
+        else 0f
+    }
   val bottomPadding =
     with(density) {
       when {
         useBuiltInKeyboard ->
-          navigationBarBottomPx.toDp() + if (builtInKeyboardVisible) builtInKeyboardHeight else 0.dp
+          navigationBarBottomPx.toDp() + if (keyboardLaidOut) builtInKeyboardHeight else 0.dp
         else ->
           Ime.systemKeyboardChromeInsetPx(
               riseWithKeyboard = riseWithKeyboard,
@@ -1578,6 +1688,7 @@ fun SearchScreen(
               reservedPx = reservedKeyboardHeightPx,
               navigationBarBottomPx = navigationBarBottomPx,
               overlayNavOverlapPx = BROWSER_CHROME_BAR_OFFSET.roundToPx(),
+              keyboardDismissed = systemKeyboardDismissed,
             )
             .toDp()
       }
@@ -1591,12 +1702,27 @@ fun SearchScreen(
    * keyboard height whether the IME is up or not. Overlay search has no wallpaper, so it shares the
    * chrome inset.
    */
+  // Frosted glass mirrors the photo at the top of the keys, so it ends exactly there. Measured
+  // rather than added up, and only an actual change of that edge recomposes.
+  val frostedPhotoBottomPadding by remember {
+    derivedStateOf {
+      val keys = keyboardBoundsInRoot
+      if (keys == Rect.Zero || homeSizePx.height == 0) null
+      else (homeOriginInRoot.y + homeSizePx.height - keys.top).coerceAtLeast(0f)
+    }
+  }
   val wallpaperBottomPadding =
     when {
-      // Resting home shows the whole wallpaper; the keys rise over it rather than resizing it.
-      keyboardShowsOnTap -> with(density) { navigationBarBottomPx.toDp() }
+      // Hidden-until-tapped keys: the picture fills the screen and never moves as they come and
+      // go; the keys frost it instead.
+      keyboardShowsOnTap -> 0.dp
+      frostedGlass && builtInKeyboardVisible && frostedPhotoBottomPadding != null ->
+        with(density) { frostedPhotoBottomPadding!!.toDp() }
       useBuiltInKeyboard -> builtInKeyboardHeight + with(density) { navigationBarBottomPx.toDp() }
       riseWithKeyboard || isMultiWindow -> bottomPadding
+      // Keys put away: the picture fills the screen again in one step, behind the keys that are
+      // still sliding out, rather than leaving a black band where they were.
+      systemKeyboardDismissed -> with(density) { navigationBarBottomPx.toDp() }
       else -> with(density) { reservedKeyboardHeightPx.toDp() }
     }
 
@@ -1645,7 +1771,7 @@ fun SearchScreen(
   val bottomSectionHeightPx =
     bottomDockHeightPx.takeIf { it > 0 }
       ?: (chromeBarHeightPx + if (favoritesRowVisible) favoritesRowHeightPx else 0)
-  // Tabs overview, opened by the same up-swipe on the chrome bar that opens it in the browser.
+  // Tabs overview, opened by the tab counter in the chrome bar, as in the browser.
   // The tabs are the browser's own live objects, so closing one here closes it there too.
   var overviewTabs by remember { mutableStateOf<BrowserTabs?>(null) }
   // Live: the store holds its tab list in Compose state, so opening or closing a tab in the
@@ -1660,7 +1786,7 @@ fun SearchScreen(
     )
 
   fun openTabsOverview() {
-    // Opens even with nothing to show — the strip has an empty state, and a gesture that silently
+    // Opens even with nothing to show — the strip has an empty state, and a tap that silently
     // does nothing reads as broken rather than as "no tabs".
     overviewTabs = BrowserTabStore.tabs?.takeIf { it.items.isNotEmpty() }
     tabsOverviewRendered = true
@@ -1835,8 +1961,33 @@ fun SearchScreen(
           )
     ) {
       var isListening by remember { mutableStateOf(false) }
+      // Held on the built-in keyboard's empty Go key: words appear as they are recognised.
+      var voiceHold by remember { mutableStateOf(false) }
+      val voiceLevel = remember { mutableFloatStateOf(0f) }
+      // The keyboard's hold-to-speak asks for the microphone mid-gesture, so after the grant it
+      // waits for the next hold instead of listening on its own.
+      var listenAfterGrant by remember { mutableStateOf(true) }
       val speechRecognizer: android.speech.SpeechRecognizer = remember {
         SpeechRecognizer.createSpeechRecognizer(context)
+      }
+
+      fun startListening() {
+        try {
+          val intent =
+            Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+              putExtra(
+                android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+              )
+              putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            }
+          voiceLevel.floatValue = 0f
+          speechRecognizer.startListening(intent)
+          isListening = true
+        } catch (e: Exception) {
+          Toast.makeText(context, "Voice search error", Toast.LENGTH_SHORT).show()
+          isListening = false
+        }
       }
 
       val permissionLauncher =
@@ -1844,51 +1995,46 @@ fun SearchScreen(
           androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
         ) { isGranted ->
           if (isGranted) {
-            try {
-              val intent =
-                Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                  putExtra(
-                    android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                    android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
-                  )
-                  putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                }
-              speechRecognizer.startListening(intent)
-              isListening = true
-            } catch (e: Exception) {
-              Toast.makeText(context, "Voice search error", Toast.LENGTH_SHORT).show()
-              isListening = false
-            }
+            if (listenAfterGrant) startListening()
+            else Toast.makeText(context, "Hold the key to speak", Toast.LENGTH_SHORT).show()
           } else {
             Toast.makeText(context, "Permission needed for voice search", Toast.LENGTH_SHORT).show()
           }
         }
 
+      fun hasMicrophone() =
+        context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+          android.content.pm.PackageManager.PERMISSION_GRANTED
+
       val startOrStopVoiceSearch: () -> Unit = {
         if (isListening) {
           speechRecognizer.stopListening()
           isListening = false
-        } else if (
-          context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
-            android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-          try {
-            val intent =
-              Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(
-                  android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                  android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
-                )
-                putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-              }
-            speechRecognizer.startListening(intent)
-            isListening = true
-          } catch (e: Exception) {
-            Toast.makeText(context, "Voice search error", Toast.LENGTH_SHORT).show()
-            isListening = false
-          }
+        } else if (hasMicrophone()) {
+          startListening()
         } else {
+          listenAfterGrant = true
           permissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+        }
+      }
+
+      val startVoiceHold: () -> Unit = {
+        if (hasMicrophone()) {
+          if (isListening) speechRecognizer.cancel()
+          voiceHold = true
+          startListening()
+        } else {
+          listenAfterGrant = false
+          permissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+        }
+      }
+
+      val stopVoiceHold: () -> Unit = {
+        if (voiceHold) {
+          voiceHold = false
+          // Stop, not cancel: the recogniser still delivers what was said before the release.
+          if (isListening) speechRecognizer.stopListening()
+          isListening = false
         }
       }
 
@@ -1907,7 +2053,11 @@ fun SearchScreen(
 
             override fun onBeginningOfSpeech() {}
 
-            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onRmsChanged(rmsdB: Float) {
+              // Roughly -2 (silence) to 10 dB (loud); smoothed so the key's ring does not flicker.
+              val target = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+              voiceLevel.floatValue = voiceLevel.floatValue * 0.6f + target * 0.4f
+            }
 
             override fun onBufferReceived(buffer: ByteArray?) {}
 
@@ -1928,7 +2078,9 @@ fun SearchScreen(
             }
 
             override fun onPartialResults(partialResults: Bundle?) {
-              // Optional: update query in real-time
+              if (!voiceHold) return
+              val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+              partial?.firstOrNull()?.takeIf { it.isNotBlank() }?.let { onQueryChange(it) }
             }
 
             override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -1964,9 +2116,46 @@ fun SearchScreen(
       // launcher leaves as one screen rather than as a hole opening around a floating preview.
       val homeSwipeOffset = Modifier.graphicsLayer { translationX = browserTabSwipe.offsetPx }
 
+      val keyboardFrostTint = searchColors.surface.copy(alpha = searchBarOpacity)
+      val currentKeyboardVisible by rememberUpdatedState(keyboardLaidOut)
+      val currentKeyboardFrostTint by rememberUpdatedState(keyboardFrostTint)
+      val currentResultsShown by rememberUpdatedState(searchResults.isNotEmpty())
+      // SearchChromeBar's corner radius.
+      val chromeBarCornerPx = with(density) { 16.dp.toPx() }
+      val frostedRegions: () -> List<FrostedRegion> = remember {
+        {
+          val origin = homeOriginInRoot
+          buildList {
+            if (chromeBarBoundsInRoot != Rect.Zero) {
+              add(FrostedRegion(chromeBarBoundsInRoot.translate(-origin), chromeBarCornerPx))
+            }
+            if (currentResultsShown && resultsBoundsInRoot != Rect.Zero) {
+              add(FrostedRegion(resultsBoundsInRoot.translate(-origin), chromeBarCornerPx))
+            }
+            if (currentKeyboardVisible && keyboardBoundsInRoot != Rect.Zero) {
+              val keys = keyboardBoundsInRoot.translate(-origin)
+              // Down to the screen edge, so the navigation bar under the keys is glass too.
+              add(
+                FrostedRegion(
+                  keys.copy(bottom = keys.bottom + 10_000f),
+                  tint = currentKeyboardFrostTint,
+                )
+              )
+            }
+          }
+        }
+      }
+
       if (!inPip) {
-        Box(modifier = Modifier.fillMaxSize().then(homeSwipeOffset)) {
+        Box(
+          modifier =
+            Modifier.fillMaxSize().then(homeSwipeOffset).onGloballyPositioned {
+              homeOriginInRoot = it.boundsInRoot().topLeft
+              homeSizePx = it.size
+            }
+        ) {
           WallpaperBackground(
+            frostedRegions = if (frostedGlass) frostedRegions else null,
             showBackgroundImage = showBackgroundImage,
             bottomPadding = wallpaperBottomPadding,
             chromeBottomPadding = bottomPadding,
@@ -1983,6 +2172,12 @@ fun SearchScreen(
                 onboardingManager.markStepComplete(OnboardingStep.LongPressBackground)
               }
             },
+            hideKeysOnTap = {
+              if (keyboardShowsOnTap && keyboardTapped) {
+                keyboardTapped = false
+                true
+              } else false
+            },
             onTap = {
               onDismiss()
               // Tapping background also swipes? No, just dismiss.
@@ -1997,6 +2192,9 @@ fun SearchScreen(
             onScrollInProgressChanged = { wallpaperInMotion = it },
             onGesture = ::performHomeGesture,
             pagerFollowsSwipes = teachBackgroundSwipe,
+            doubleTapEnabled =
+              gestureBindings[HomeGesture.DoubleTap]?.action?.let { it != GestureAction.Nothing }
+                ?: false,
           )
 
           TutorialOverlay(
@@ -2268,10 +2466,11 @@ fun SearchScreen(
             Modifier.fillMaxSize()
               .then(homeSwipeOffset)
               .then(keyboardEntranceOffset)
+              .then(keyboardRevealOffset)
               .then(
                 if (useBuiltInKeyboard) {
                   Modifier.navigationBarsPadding()
-                    .padding(bottom = if (builtInKeyboardVisible) builtInKeyboardHeight else 0.dp)
+                    .padding(bottom = if (keyboardLaidOut) builtInKeyboardHeight else 0.dp)
                 } else Modifier.padding(bottom = bottomPadding)
               )
               .statusBarsPadding()
@@ -2297,14 +2496,22 @@ fun SearchScreen(
                       }
                     }
                     .padding(horizontal = 16.dp)
+                    .onGloballyPositioned { resultsBoundsInRoot = it.boundsInRoot() }
                     .clickable(
                       indication = null,
                       interactionSource = remember { MutableInteractionSource() },
                     ) {},
                 shape = RoundedCornerShape(16.dp),
-                color = resultsColor,
+                // Frosted glass: the same see-through tint as the search bar, over the blurred
+                // photo that the wallpaper draws behind this panel.
+                color =
+                  if (seeThroughKeys)
+                    MaterialTheme.colorScheme
+                      .surfaceColorAtElevation(2.dp)
+                      .copy(alpha = searchBarOpacity)
+                  else resultsColor,
                 contentColor = resultsContentColor,
-                tonalElevation = if (chromeBarColor != null) 0.dp else 2.dp,
+                tonalElevation = if (chromeBarColor != null || seeThroughKeys) 0.dp else 2.dp,
                 shadowElevation = if (chromeBarColor != null) 8.dp else 0.dp,
               ) {
                 if (isLoading) {
@@ -2363,8 +2570,13 @@ fun SearchScreen(
                             .then(
                               if (index == keyboardSelectedIndex)
                                 Modifier.background(
-                                  if (chromeBarColor != null) resultsColor
-                                  else MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp)
+                                  when {
+                                    chromeBarColor != null -> resultsColor
+                                    // The row's own veil marks it; a background here would be
+                                    // a solid frame in see-through results.
+                                    seeThroughKeys -> Color.Transparent
+                                    else -> MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp)
+                                  }
                                 )
                               else Modifier
                             )
@@ -2387,6 +2599,7 @@ fun SearchScreen(
                             ),
                         result = result,
                         highlighted = index == keyboardSelectedIndex,
+                        seeThrough = seeThroughKeys,
                         isFavorite =
                           isDisplayedAsFavorite(
                             result,
@@ -2398,22 +2611,8 @@ fun SearchScreen(
                         shortcutKey = shortcutKeyFor(result),
                         onClick = {
                           if (result is SearchResult.SearchIntent) {
-                            // If the title implies a direct search (or we
-                            // are in fallback mode with query), perform
-                            // search
-                            // OR if the result title was modified to
-                            // include "Search ... on ..."
-                            // A better check: if query is not empty AND
-                            // it's not just the trigger itself.
-                            // The logic below handles both cases.
-
-                            // If it's a "Search X on Y" action (inferred
-                            // from query context)
-                            if (
-                              query.isNotEmpty() &&
-                                !result.trigger.equals(query.trim(), ignoreCase = true) &&
-                                !result.title.contains(query.trim(), ignoreCase = true)
-                            ) {
+                            // Shared with Enter, so tapping and pressing Enter on a shortcut agree.
+                            if (searchIntentRunsQuery(result, query, isFallbackMode)) {
                               // Perform Search
                               val shortcut =
                                 app.searchShortcutRepository.items.value
@@ -2555,7 +2754,8 @@ fun SearchScreen(
                         SearchOptions.normalizeId(result.id) in searchOptionFavoriteIds
                       },
                     )
-                  } else {
+                  } else if (favoritesMaxRows != 0) {
+                    // Rows set to 0 hides the favorites bar on home altogether.
                     Column {
                       if (showUsagePill && historyLimit != 0) {
                         MostUsedAppsPill(
@@ -2615,13 +2815,16 @@ fun SearchScreen(
 
             SearchChromeBar(
               isIndexing = isIndexing,
+              onBarBoundsInRoot = { chromeBarBoundsInRoot = it },
               modifier =
                 Modifier.onSizeChanged { chromeBarHeightPx = it.height }
                   .browserTabSwipe(
                     state = browserTabSwipe,
                     enabled = tabSwipeEnabled,
                     tabsOverviewOpen = tabsOverviewOpen,
-                    onOpenTabsOverview = ::openTabsOverview,
+                    // The same swipe up as anywhere else on the home screen; the tab counter in the
+                    // bar opens the tabs overview.
+                    onSwipeUp = { performHomeGesture(HomeGesture.SwipeUp) },
                     onCloseTabsOverview = { tabsOverviewOpen = false },
                     onCommitLastTab = ::retractKeyboardForTab,
                     // The preview has finished travelling and is standing where the page belongs;
@@ -2838,10 +3041,16 @@ fun SearchScreen(
         modifier = Modifier.align(Alignment.BottomCenter),
         manageWindow = browserTabSwipeEnabled && isActive,
       ) {
-        val destination =
-          browserTabSwipe.tab?.let { Color(it.frameColorArgb) } ?: searchColors.surface
+        // Frosted glass draws this strip in the wallpaper, as part of the keyboard's glass.
+        val resting =
+          when {
+            frostedGlass -> searchColors.surface.copy(alpha = 0f)
+            seeThroughKeys -> searchColors.surface.copy(alpha = searchBarOpacity)
+            else -> searchColors.surface
+          }
+        val destination = browserTabSwipe.tab?.let { Color(it.frameColorArgb) } ?: resting
         androidx.compose.ui.graphics.lerp(
-          searchColors.surface,
+          resting,
           destination,
           (browserTabSwipe.offsetPx / browserTabSwipe.viewportWidthPx.coerceAtLeast(1)).coerceIn(
             0f,
@@ -2849,7 +3058,7 @@ fun SearchScreen(
           ),
         )
       }
-      if (builtInKeyboardVisible) {
+      if (keyboardLaidOut) {
         MaterialTheme(colorScheme = searchColors) {
           com.searchlauncher.app.ui.components.HomeSearchKeyboard(
             modifier =
@@ -2858,7 +3067,21 @@ fun SearchScreen(
                 .then(keyboardEntranceOffset)
                 .navigationBarsPadding()
                 .fillMaxWidth()
-                .height(builtInKeyboardHeight),
+                .height(builtInKeyboardHeight)
+                // The keys slide out of their own box, so they go under the line above the
+                // system's navigation buttons rather than over the buttons.
+                .then(if (keyboardShowsOnTap) Modifier.clipToBounds() else Modifier)
+                .then(keyboardRevealOffset)
+                .onGloballyPositioned { keyboardBoundsInRoot = it.boundsInRoot() },
+            // Frosted glass draws the keyboard's tint in the wallpaper, under the navigation bar
+            // too, so the keyboard itself stays clear.
+            keyOpacity = if (seeThroughKeys) searchBarOpacity else 1f,
+            backgroundColor =
+              when {
+                frostedGlass -> Color.Transparent
+                seeThroughKeys -> searchColors.surface.copy(alpha = searchBarOpacity)
+                else -> null
+              },
             numberRow = keyboardNumberRow,
             onText = {
               if (
@@ -2877,6 +3100,17 @@ fun SearchScreen(
               else updateSearchField(textFieldValue.deleteKeyboardText())
             },
             onGo = ::submitSearch,
+            // Nothing typed means Go has nothing to open: it becomes hold-to-speak. It stays so
+            // while held, though the words that come in fill the query.
+            voiceInput =
+              if (query.isEmpty() || voiceHold)
+                com.searchlauncher.app.ui.components.KeyboardVoiceInput(
+                  listening = voiceHold && isListening,
+                  level = { voiceLevel.floatValue },
+                  onStart = startVoiceHold,
+                  onStop = stopVoiceHold,
+                )
+              else null,
             onHomeSwipe =
               if (keyboardGesturesEnabled && query.isEmpty() && onOpenBrowserContext == null) {
                 { swipe ->
@@ -3130,6 +3364,26 @@ internal fun cycleSearchEngineId(
   val here = engines.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
   val size = engines.size
   return engines[((here + step) % size + size) % size].id
+}
+
+/**
+ * Whether committing [result] (a tap, Enter, or the IME's Go) should run [query] on that search
+ * shortcut rather than expand it into a sub-search.
+ *
+ * It expands only when the query names the shortcut itself: its alias ("g") or part of its title
+ * ("goo" for Google). Any other query, such as "atomic.place" with Google scrolled into view, is
+ * what the user wants searched. With no other matches ([fallbackMode]) every query is searched.
+ */
+internal fun searchIntentRunsQuery(
+  result: SearchResult.SearchIntent,
+  query: String,
+  fallbackMode: Boolean,
+): Boolean {
+  val trimmed = query.trim()
+  if (trimmed.isEmpty()) return false
+  if (fallbackMode) return true
+  return !result.trigger.equals(trimmed, ignoreCase = true) &&
+    !result.title.contains(trimmed, ignoreCase = true)
 }
 
 /**

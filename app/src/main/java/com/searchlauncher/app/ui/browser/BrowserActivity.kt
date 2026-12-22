@@ -253,6 +253,7 @@ open class BrowserActivity : ComponentActivity(), KeyShortcutHost, PipCapable {
     super.onResume()
     searchOverlayVisible = false
     pendingSearchLaunch = false
+    if (!isPrivateMode) ResumableDownloads.resumeInterrupted(this)
     if (isPrivateMode || tabId == 0L) return
     val index = BrowserTabStore.indexOfTab(tabId)
     // The tab was closed while this window was away — from the launcher's overview, or from a
@@ -2262,7 +2263,6 @@ internal fun BrowserScreen(
           },
           onHide = { chromeHiddenByUser = true },
           tabsOverviewOpen = tabsOverviewOpen,
-          onOpenTabsOverview = ::openTabsOverview,
           onCloseTabsOverview = { tabsOverviewOpen = false },
           modifier =
             Modifier.onSizeChanged { chromeHeightPx = it.height }
@@ -2562,7 +2562,6 @@ private fun BrowserLauncherChrome(
   onHistoryCapacityChanged: (Int) -> Unit,
   onHide: () -> Unit,
   tabsOverviewOpen: Boolean,
-  onOpenTabsOverview: () -> Unit,
   onCloseTabsOverview: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -2570,8 +2569,9 @@ private fun BrowserLauncherChrome(
     modifier =
       modifier
         .fillMaxWidth()
-        // Tab-swipe, hide and tabs-overview gestures cover the whole chrome section, favorites
-        // row included. Favorites taps and long-press reordering consume their own events first,
+        // Tab-swipe, hide and close-overview gestures cover the whole chrome section, favorites
+        // row included. A swipe up does nothing special here: the tab counter opens the overview.
+        // Favorites taps and long-press reordering consume their own events first,
         // so they win.
         .pointerInput(
           onHide,
@@ -2579,7 +2579,6 @@ private fun BrowserLauncherChrome(
           onTabDrag,
           onTabDragEnd,
           tabsOverviewOpen,
-          onOpenTabsOverview,
           onCloseTabsOverview,
         ) {
           val threshold = 24.dp.toPx()
@@ -2595,8 +2594,7 @@ private fun BrowserLauncherChrome(
               horizontalGesture == true -> onTabDragEnd()
               // Whichever direction the finger travelled furthest in wins, so a wobbly swipe
               // still does the one thing it was mostly aiming at.
-              upwardDrag >= threshold && upwardDrag > downwardDrag -> onOpenTabsOverview()
-              downwardDrag >= threshold -> onHide()
+              downwardDrag >= threshold && downwardDrag > upwardDrag -> onHide()
             }
             downwardDrag = 0f
             upwardDrag = 0f
@@ -2631,7 +2629,8 @@ private fun BrowserLauncherChrome(
         .padding(top = 8.dp, bottom = 4.dp)
   ) {
     AnimatedVisibility(
-      visible = showFavorites && (favorites.isNotEmpty() || historyItems.isNotEmpty()),
+      visible =
+        showFavorites && maxRows != 0 && (favorites.isNotEmpty() || historyItems.isNotEmpty()),
       enter = expandVertically() + fadeIn(),
       exit = shrinkVertically() + fadeOut(),
     ) {

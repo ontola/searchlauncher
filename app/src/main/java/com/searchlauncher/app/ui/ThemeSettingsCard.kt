@@ -540,8 +540,8 @@ private fun calculateColorPickerSampleSize(width: Int, height: Int, maxDimension
 }
 
 /**
- * How see-through the search bar's background is on the home screen. Only the background fades:
- * hint, query and icons stay fully opaque, so the bar stays readable on any wallpaper.
+ * How see-through the home screen's search bar, results and keyboard are, frosted glass included.
+ * Only backgrounds fade: hint, query, labels and icons stay fully opaque.
  */
 @Composable
 private fun SearchBarOpacitySetting() {
@@ -550,10 +550,11 @@ private fun SearchBarOpacitySetting() {
   val stored by
     remember {
         context.dataStore.data.map {
-          (it[PreferencesKeys.SEARCH_BAR_OPACITY] ?: 1f).coerceIn(0f, 1f)
+          (it[PreferencesKeys.SEARCH_BAR_OPACITY] ?: PreferencesKeys.DEFAULT_SEARCH_BAR_OPACITY)
+            .coerceIn(0f, 1f)
         }
       }
-      .collectAsState(initial = 1f)
+      .collectAsState(initial = PreferencesKeys.DEFAULT_SEARCH_BAR_OPACITY)
   // Follows the finger while dragging; written to disk once, when the drag ends.
   var dragging by remember { mutableStateOf<Float?>(null) }
   val value = dragging ?: stored
@@ -564,7 +565,7 @@ private fun SearchBarOpacitySetting() {
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Text(text = "Search bar opacity", style = MaterialTheme.typography.titleMedium)
+      Text(text = "Opacity", style = MaterialTheme.typography.titleMedium)
       Text(
         text = "${(value * 100).roundToInt()}%",
         style = MaterialTheme.typography.titleMedium,
@@ -572,7 +573,10 @@ private fun SearchBarOpacitySetting() {
       )
     }
     Text(
-      text = "How much of the wallpaper shows through the search bar. Text and icons stay solid.",
+      text =
+        "How much of the wallpaper shows through the search bar, results and keyboard. Below " +
+          "100%, a photo picked in SearchLauncher turns to frosted glass behind them and is " +
+          "reflected under the keys. Text and icons stay solid.",
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

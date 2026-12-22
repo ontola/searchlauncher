@@ -13,6 +13,7 @@ object SearchRanker {
     queryUsageStats: Map<String, Int>,
     documentByNamespaceAndId: Map<String, SearchableDocument>,
     favoriteKeys: Set<String> = emptySet(),
+    pausedProfileSerials: Set<Long> = emptySet(),
   ): List<Pair<SearchableDocument, Int>> {
     val candidates = mutableListOf<Pair<SearchableDocument, Int>>()
     val queryAccented = query.lowercase().trim()
@@ -25,6 +26,7 @@ object SearchRanker {
 
     for (sdoc in snapshot) {
       if (!includeSearchShortcuts && sdoc.namespaceInt == 7) continue
+      if (PausedProfiles.isHidden(sdoc.doc.namespace, sdoc.doc.id, pausedProfileSerials)) continue
 
       val fuzzyScore =
         FuzzyMatch.calculateScore(

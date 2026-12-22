@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
@@ -44,7 +45,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.edit
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.searchlauncher.app.ui.onboarding.resolveSeparateShade
+import com.searchlauncher.app.util.ScreenLockService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -61,9 +64,13 @@ private val HomeGesture.icon: ImageVector
       HomeGesture.SwipeDownRight -> Icons.Filled.ArrowDownward
       HomeGesture.SwipeLeft -> Icons.AutoMirrored.Filled.ArrowBack
       HomeGesture.SwipeRight -> Icons.AutoMirrored.Filled.ArrowForward
+      HomeGesture.DoubleTap -> Icons.Filled.TouchApp
     }
 
-/** Settings card for issue #161: one row per home-screen swipe, each opening an action picker. */
+/**
+ * Settings card for issue #161: one row per home-screen swipe (and the double tap), each opening an
+ * action picker.
+ */
 @Composable
 fun GestureSettingsCard() {
   val context = LocalContext.current
@@ -83,6 +90,13 @@ fun GestureSettingsCard() {
       .collectAsState(initial = null)
   var editing by remember { mutableStateOf<HomeGesture?>(null) }
   var pickingAppFor by remember { mutableStateOf<HomeGesture?>(null) }
+  var explainingScreenLock by remember { mutableStateOf(false) }
+  // Re-read on resume: the user turns the service on or off in system settings, outside this app.
+  var screenLockEnabled by remember { mutableStateOf(ScreenLockService.isEnabled(context)) }
+  LifecycleResumeEffect(Unit) {
+    screenLockEnabled = ScreenLockService.isEnabled(context)
+    onPauseOrDispose {}
+  }
 
   fun save(gesture: HomeGesture, action: GestureAction, appPackage: String? = null) {
     scope.launch {
@@ -101,7 +115,7 @@ fun GestureSettingsCard() {
         modifier = Modifier.padding(horizontal = 16.dp),
       )
       Text(
-        "What a swipe on the home screen does. Set one to Nothing if you trigger it by accident.",
+        "What a swipe or double tap on the home screen does. Set one to Nothing if you trigger it by accident.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
@@ -135,7 +149,12 @@ fun GestureSettingsCard() {
           Column(Modifier.weight(1f)) {
             Text(gesture.label, style = MaterialTheme.typography.bodyLarge)
             Text(
-              binding?.let { actionSummary(context, it) } ?: "",
+              binding?.let {
+                val summary = actionSummary(context, it)
+                if (it.action == GestureAction.LockScreen && !screenLockEnabled)
+                  "$summary (turn on in Accessibility settings)"
+                else summary
+              } ?: "",
               style = MaterialTheme.typography.bodyMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -165,10 +184,17 @@ fun GestureSettingsCard() {
       onPick = { action ->
         editing = null
         if (action == GestureAction.OpenApp) pickingAppFor = editingGesture
-        else save(editingGesture, action)
+        else {
+          save(editingGesture, action)
+          if (action == GestureAction.LockScreen && !screenLockEnabled) explainingScreenLock = true
+        }
       },
       onDismiss = { editing = null },
     )
+  }
+
+  if (explainingScreenLock) {
+    ScreenLockDisclosureDialog(onDismiss = { explainingScreenLock = false })
   }
 
   val appGesture = pickingAppFor
@@ -232,6 +258,7 @@ private fun GestureActionDialog(
                 when (action) {
                   GestureAction.Nothing -> "The swipe is ignored"
                   GestureAction.OpenApp -> "Pick any installed app"
+                  GestureAction.LockScreen -> "Turns the screen off, like the power button"
                   else -> null
                 }
               if (hint != null) {
@@ -248,6 +275,39 @@ private fun GestureActionDialog(
     },
     confirmButton = {},
     dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+  )
+}
+
+/**
+ * Shown before sending the user to turn on [ScreenLockService], and again when a lock gesture finds
+ * it off. Play requires this disclosure before an app asks for an accessibility service.
+ */
+@Composable
+fun ScreenLockDisclosureDialog(onDismiss: () -> Unit) {
+  val context = LocalContext.current
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text("Allow screen lock") },
+    text = {
+      Text(
+        "To turn the screen off from a gesture, SearchLauncher needs its screen lock " +
+          "service turned on in Accessibility settings.\n\n" +
+          "SearchLauncher uses this service only to lock the screen. It does not read what is " +
+          "on your screen and collects no data. Fingerprint and face unlock keep working.\n\n" +
+          "In the next screen, open \"SearchLauncher screen lock\" and turn it on."
+      )
+    },
+    confirmButton = {
+      TextButton(
+        onClick = {
+          onDismiss()
+          ScreenLockService.openSettings(context)
+        }
+      ) {
+        Text("Open settings")
+      }
+    },
+    dismissButton = { TextButton(onClick = onDismiss) { Text("Not now") } },
   )
 }
 

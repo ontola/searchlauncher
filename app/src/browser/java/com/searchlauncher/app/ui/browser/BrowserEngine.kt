@@ -50,6 +50,7 @@ import com.searchlauncher.app.ui.PreferencesKeys
 import com.searchlauncher.app.ui.components.SearchChromeBar
 import com.searchlauncher.app.ui.dataStore
 import com.searchlauncher.app.ui.theme.rememberBrowserSurfaceColors
+import com.searchlauncher.app.ui.toImageBitmapOrNull
 import com.searchlauncher.app.util.displayPageAddress
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -142,15 +143,7 @@ internal object BrowserEngine {
       ) {
         // Capture the settled toolbar, never during the swipe or on every animation frame.
         kotlinx.coroutines.delay(100)
-        // The toolbar can be gone again after the delay, and a layer with no recorded size
-        // throws "width & height must be > 0" from Bitmap.createBitmap.
-        if (chromeLayer.size.width > 0 && chromeLayer.size.height > 0) {
-          try {
-            tab.chromeSnapshot = chromeLayer.toImageBitmap()
-          } catch (_: IllegalArgumentException) {
-            // Keep the previous snapshot.
-          }
-        }
+        chromeLayer.toImageBitmapOrNull()?.let { tab.chromeSnapshot = it }
       }
     }
     var menu by remember { mutableStateOf(false) }

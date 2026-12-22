@@ -9,16 +9,24 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
@@ -28,6 +36,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -50,6 +59,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val accents =
@@ -110,6 +120,23 @@ enum class KeyboardHomeSwipe {
 data class KeyboardGoTarget(val icon: ImageBitmap?, val description: String)
 
 /**
+ * Hold-to-speak on the Go key. With nothing typed, Go has nothing to open, so it becomes a
+ * microphone: hold it to dictate, release to stop. A short tap only shows a hint, so a missed Go
+ * never starts listening.
+ */
+class KeyboardVoiceInput(
+  val listening: Boolean,
+  /** Current voice level, 0 to 1. Read while drawing, so a changing level only redraws the key. */
+  val level: () -> Float,
+  val onStart: () -> Unit,
+  val onStop: () -> Unit,
+)
+
+/** How long the key must be held before listening starts; shorter touches show the hint. */
+internal const val VOICE_HOLD_MILLIS = 200L
+private const val VOICE_HINT_MILLIS = 1500L
+
+/**
  * Whether the embedded home keyboard (and the search-bar padding it occupies) should stay drawn.
  *
  * Settings and the app list are overlays on a still-composed
@@ -134,11 +161,16 @@ fun HomeSearchKeyboard(
   onBackspace: () -> Unit,
   onGo: () -> Unit,
   modifier: Modifier = Modifier,
+  /** Replaces the surface color behind the keys, such as clear over frosted glass. */
+  backgroundColor: Color? = null,
+  /** Opacity of the key backgrounds. Labels and icons always stay solid. */
+  keyOpacity: Float = 1f,
   numberRow: Boolean = false,
   shortcutHints: Map<Char, KeyboardShortcutHint> = emptyMap(),
   goIcon: ImageBitmap? = null,
   goDescription: String = "Go: open search result",
   goTarget: (@Composable () -> KeyboardGoTarget)? = null,
+  voiceInput: KeyboardVoiceInput? = null,
   spaceShortcutLabel: String? = null,
   spaceShortcutIcon: ImageBitmap? = null,
   spaceShortcutContent: (@Composable (Int) -> Unit)? = null,
@@ -298,12 +330,14 @@ fun HomeSearchKeyboard(
   val keyColors =
     KeyboardKeyColors(
       animatedKeyboardColor(
-        if (dark) colors.surfaceColorAtElevation(3.dp) else colors.surfaceVariant
-      ),
+          if (dark) colors.surfaceColorAtElevation(3.dp) else colors.surfaceVariant
+        )
+        .let { it.copy(alpha = it.alpha * keyOpacity) },
       animatedKeyboardColor(if (dark) colors.onSurface else colors.onSurfaceVariant),
       animatedKeyboardColor(
-        if (dark) colors.surfaceColorAtElevation(6.dp) else colors.secondaryContainer
-      ),
+          if (dark) colors.surfaceColorAtElevation(6.dp) else colors.secondaryContainer
+        )
+        .let { it.copy(alpha = it.alpha * keyOpacity) },
       animatedKeyboardColor(if (dark) colors.onSurface else colors.onSecondaryContainer),
     )
   val rollover = remember { KeyRollover() }
@@ -318,7 +352,7 @@ fun HomeSearchKeyboard(
         .then(
           if (onHomeSwipe != null) homeSwipeInput else if (gesturesEnabled) swipeInput else Modifier
         ),
-      color = animatedKeyboardColor(MaterialTheme.colorScheme.surface),
+      color = backgroundColor ?: animatedKeyboardColor(MaterialTheme.colorScheme.surface),
       contentColor = animatedKeyboardColor(MaterialTheme.colorScheme.onSurface),
     ) {
       BoxWithConstraints {
@@ -482,13 +516,16 @@ fun HomeSearchKeyboard(
                 )
                 if (!split || half == 1) {
                   KeyboardKey(".", { type(".") }, Modifier.weight(1f).fillMaxHeight())
-                  KeyboardGoKey(
-                    onGo,
-                    Modifier.weight(1.5f).fillMaxHeight(),
-                    goIcon,
-                    goDescription,
-                    goTarget,
-                  )
+                  if (voiceInput != null)
+                    KeyboardVoiceKey(voiceInput, Modifier.weight(1.5f).fillMaxHeight())
+                  else
+                    KeyboardGoKey(
+                      onGo,
+                      Modifier.weight(1.5f).fillMaxHeight(),
+                      goIcon,
+                      goDescription,
+                      goTarget,
+                    )
                 }
               }
             }
@@ -518,6 +555,116 @@ private fun KeyboardGoKey(
     description = resolved?.description ?: description,
     icon = if (resolved != null) resolved.icon else icon,
   )
+}
+
+/**
+ * Go's place while nothing is typed: hold to speak. Listening starts after [VOICE_HOLD_MILLIS] and
+ * stops on release, wherever the finger went. Screen readers get a plain toggle instead.
+ */
+@Composable
+private fun KeyboardVoiceKey(voice: KeyboardVoiceInput, modifier: Modifier) {
+  val colors = LocalKeyboardKeyColors.current
+  val start by rememberLatest(voice.onStart)
+  val stop by rememberLatest(voice.onStop)
+  val level by rememberLatest(voice.level)
+  val haptics = LocalHapticFeedback.current
+  var holding by remember { mutableStateOf(false) }
+  var showHint by remember { mutableStateOf(false) }
+  LaunchedEffect(showHint) {
+    if (showHint) {
+      delay(VOICE_HINT_MILLIS)
+      showHint = false
+    }
+  }
+  val active = holding || voice.listening
+  val listening = voice.listening
+  val ringColor = colors.selected
+  Box(
+    modifier
+      .focusProperties { canFocus = false }
+      .semantics {
+        role = Role.Button
+        contentDescription = if (listening) "Stop voice search" else "Hold to speak"
+        onClick {
+          if (listening) stop() else start()
+          true
+        }
+      }
+      .pointerInput(Unit) {
+        awaitEachGesture {
+          val down = awaitFirstDown()
+          down.consume()
+          var tapped = false
+          val heldLongEnough =
+            withTimeoutOrNull(VOICE_HOLD_MILLIS) { tapped = waitForUpOrCancellation() != null } ==
+              null
+          if (!heldLongEnough) {
+            if (tapped) showHint = true
+            return@awaitEachGesture
+          }
+          showHint = false
+          holding = true
+          haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+          start()
+          try {
+            while (true) {
+              val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+              // A home swipe took the touch over: it is no longer a hold.
+              if (change.isConsumed) break
+              change.consume()
+              if (!change.pressed) break
+            }
+          } finally {
+            holding = false
+            stop()
+          }
+        }
+      }
+  ) {
+    Surface(
+      modifier =
+        Modifier.fillMaxSize()
+          .padding(horizontal = KEY_GAP / 2, vertical = ROW_GAP / 2)
+          .drawBehind {
+            if (!active) return@drawBehind
+            // A ring that grows with the voice, so it is clear the key is listening.
+            val grow = (4.dp.toPx() + 8.dp.toPx() * level().coerceIn(0f, 1f))
+            drawRoundRect(
+              color = ringColor.copy(alpha = 0.35f),
+              topLeft = Offset(-grow, -grow),
+              size = Size(size.width + 2 * grow, size.height + 2 * grow),
+              cornerRadius = CornerRadius(6.dp.toPx() + grow),
+            )
+          },
+      shape = RoundedCornerShape(6.dp),
+      color = if (active) colors.selected else colors.resting,
+      contentColor = if (active) colors.selectedContent else colors.selected,
+    ) {
+      Box(contentAlignment = Alignment.Center) {
+        Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(24.dp))
+      }
+    }
+    if (showHint) {
+      Popup(
+        alignment = Alignment.TopEnd,
+        offset = IntOffset(0, -with(LocalDensity.current) { 44.dp.roundToPx() }),
+        properties = PopupProperties(focusable = false),
+      ) {
+        Surface(
+          shape = RoundedCornerShape(8.dp),
+          shadowElevation = 6.dp,
+          color = MaterialTheme.colorScheme.inverseSurface,
+          contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        ) {
+          Text(
+            "Hold to speak",
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            fontSize = 13.sp,
+          )
+        }
+      }
+    }
+  }
 }
 
 @OptIn(ExperimentalFoundationApi::class)

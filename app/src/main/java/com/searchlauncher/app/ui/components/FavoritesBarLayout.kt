@@ -4,8 +4,8 @@ package com.searchlauncher.app.ui.components
  * How many rows the favorites bar uses.
  *
  * `-1` means Auto: add a row when pinned favorites no longer fit at the preferred icon size, up to
- * [FAVORITES_MAX_ROWS_CAP]. `1`–`4` always use that many rows, filling leftover cells with recents.
- * Overflowing favorites shrink to fit.
+ * [FAVORITES_MAX_ROWS_CAP]. `0` hides the bar. `1`–`4` always use that many rows, filling leftover
+ * cells with recents. Overflowing favorites shrink to fit.
  */
 const val FAVORITES_MAX_ROWS_AUTO = -1
 const val FAVORITES_MAX_ROWS_CAP = 4
@@ -26,7 +26,7 @@ internal fun resolveFavoritesMaxRows(setting: Int): Int =
 
 /** Icon size is useful whenever history can pack a row, or a fixed row count sizes the grid. */
 internal fun shouldShowFavoritesIconSizeSetting(historyLimit: Int, maxRowsSetting: Int): Boolean =
-  historyLimit != 0 || maxRowsSetting > 0
+  maxRowsSetting != 0 && (historyLimit != 0 || maxRowsSetting > 0)
 
 /** A query keeps the bar to one row so results stay on screen. Home still uses the Rows setting. */
 internal fun favoritesMaxRowsForBar(hasQuery: Boolean, setting: Int): Int =
