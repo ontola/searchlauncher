@@ -14,7 +14,7 @@ Android app that lets you search everything on your phone and on the web, and op
 - **Search everything on your phone** - Apps, their shortcuts, device settings, downloads, upcoming calendar events, sorted smartly by usage.
 - **Search everything on the web** - Youtube, google, bing, maps, spotify... Or add your own custom shortcuts!
 - **Built-in ad-free browser** - Opens web results in-app, blocking ads and trackers by default. Browse privately in an isolated window. File uploads, picture-in-picture video, and hardware-keyboard shortcuts are included.
-- **Tabs at your thumb** - Swipe the search bar sideways to switch tabs, or up to see them all as live previews. Both work from the home screen too: swipe sideways to drop straight back into your last tab.
+- **Tabs at your thumb** - Swipe the search bar sideways to switch tabs or tap the tab counter to see live previews. Swipe sideways from home to return to your last tab.
 - **Bookmarks & history** - Save any page under a title you choose, then find it back from the search bar. Pages you visit are searchable too, and both show the site's icon.
 - **Keyboard gestures** - With a query, swipe sideways to move the cursor or vertically to scroll results with momentum. With no query, swipe up for the app drawer, down for notifications (left side, or either side if your phone uses one tray), down on the right for quick settings when the phone has a separate tray, or sideways for wallpapers. Configure these in Settings → Keyboard.
 - **Downloads** - View progress and history, install downloaded APKs, open files in another app, and delete files. Search for Downloads to open the page. Use Open a file to choose a file through Android, or Browse all downloads to open the system Downloads view. No broad storage permission is required.
@@ -31,15 +31,17 @@ Android app that lets you search everything on your phone and on the web, and op
 
 ## Screenshots
 
-<p float="left">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/01_home.jpg" width="200" alt="Home screen with the keyboard already up" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/02_anything.jpg" width="200" alt="One query reaching contacts, app shortcuts and settings" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/03_search_youtube.jpg" width="200" alt="Searching YouTube from the home screen" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/04_smart_input.jpg" width="200" alt="A sum answered straight in the search bar" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/05_widgets.jpg" width="200" alt="A clock and a calendar widget on the home screen" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/06_tabs.jpg" width="200" alt="Browser tabs as live previews on the home screen" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/07_browser_menu.jpg" width="200" alt="Browser menu with bookmarks and tab controls" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/08_settings.jpg" width="200" alt="Settings" />
+Choose a photo in SearchLauncher and adjust **Opacity** to let it show through the frosted glass behind the search bar, results and built-in keyboard.
+
+<p>
+  <img src="website/assets/01_home.webp" width="23%" alt="SearchLauncher home screen with a frosted glass search bar and keyboard" />
+  <img src="website/assets/02_apps.webp" width="23%" alt="Searching for Maya shows a contact and search shortcuts" />
+  <img src="website/assets/03_youtube.webp" width="23%" alt="YouTube shortcut: type y then a query from the home bar" />
+  <img src="website/assets/04_calculator.webp" width="23%" alt="An equation with its calculated answer in search results" />
+  <img src="website/assets/05_tab_search.webp" width="23%" alt="Amsterdam search results with an open Wikipedia tab" />
+  <img src="website/assets/06_tabs.webp" width="23%" alt="Tab overview with live previews of open websites" />
+  <img src="website/assets/07_widgets.webp" width="23%" alt="Analog clock widget above the frosted glass search bar" />
+  <img src="website/assets/08_browser_menu.webp" width="23%" alt="Browser menu with tab controls and downloads" />
 </p>
 
 ## Use as Launcher or as a Widget
