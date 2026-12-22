@@ -2437,10 +2437,9 @@ fun SearchScreen(
                                 Modifier.background(
                                   when {
                                     chromeBarColor != null -> resultsColor
-                                    // A solid row would be a block in see-through results: a
-                                    // light veil marks it and keeps the glass behind it.
-                                    seeThroughKeys ->
-                                      MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                                    // The row's own veil marks it; a background here would be
+                                    // a solid frame in see-through results.
+                                    seeThroughKeys -> Color.Transparent
                                     else -> MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp)
                                   }
                                 )
@@ -2465,6 +2464,7 @@ fun SearchScreen(
                             ),
                         result = result,
                         highlighted = index == keyboardSelectedIndex,
+                        seeThrough = seeThroughKeys,
                         isFavorite =
                           isDisplayedAsFavorite(
                             result,
