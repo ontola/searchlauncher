@@ -63,6 +63,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -127,6 +128,7 @@ import com.searchlauncher.app.ui.components.BookmarkDialog
 import com.searchlauncher.app.ui.components.ConsentDialog
 import com.searchlauncher.app.ui.components.FAVORITES_MAX_ROWS_AUTO
 import com.searchlauncher.app.ui.components.FavoritesRow
+import com.searchlauncher.app.ui.components.FrostedRegion
 import com.searchlauncher.app.ui.components.MostUsedAppsPill
 import com.searchlauncher.app.ui.components.PrivacyPolicyDialog
 import com.searchlauncher.app.ui.components.ResultMenuActions
@@ -501,6 +503,18 @@ fun SearchScreen(
         }
       }
       .collectAsState(initial = 1f)
+  val frostedGlassSetting by
+    remember { context.dataStore.data.map { it[PreferencesKeys.FROSTED_GLASS] ?: false } }
+      .collectAsState(initial = false)
+  // Only a photo the launcher draws itself can be blurred or stretched; the system wallpaper sits
+  // behind the window, out of reach.
+  val frostedGlass = frostedGlassSetting && showBackgroundImage && folderImages.isNotEmpty()
+  // Where the search bar and the built-in keys sit, so the wallpaper can frost exactly that much.
+  // Kept in root coordinates next to the home screen's own origin: the tab swipe moves all three
+  // together, so the difference stays put. Only read while drawing.
+  var homeOriginInRoot by remember { mutableStateOf(Offset.Zero) }
+  var chromeBarBoundsInRoot by remember { mutableStateOf(Rect.Zero) }
+  var keyboardBoundsInRoot by remember { mutableStateOf(Rect.Zero) }
   val showWidgetsSetting by
     remember { context.dataStore.data.map { it[PreferencesKeys.SHOW_WIDGETS] ?: true } }
       .collectAsState(initial = true)
@@ -1593,6 +1607,8 @@ fun SearchScreen(
    */
   val wallpaperBottomPadding =
     when {
+      // The photo runs under the keys and the navigation bar, where it shows as frosted glass.
+      frostedGlass -> 0.dp
       // Resting home shows the whole wallpaper; the keys rise over it rather than resizing it.
       keyboardShowsOnTap -> with(density) { navigationBarBottomPx.toDp() }
       useBuiltInKeyboard -> builtInKeyboardHeight + with(density) { navigationBarBottomPx.toDp() }
@@ -1964,9 +1980,40 @@ fun SearchScreen(
       // launcher leaves as one screen rather than as a hole opening around a floating preview.
       val homeSwipeOffset = Modifier.graphicsLayer { translationX = browserTabSwipe.offsetPx }
 
+      val keyboardFrostTint = searchColors.surface.copy(alpha = searchBarOpacity)
+      val currentKeyboardVisible by rememberUpdatedState(builtInKeyboardVisible)
+      val currentKeyboardFrostTint by rememberUpdatedState(keyboardFrostTint)
+      val chromeBarCornerPx = with(density) { 16.dp.toPx() }
+      val frostedRegions: () -> List<FrostedRegion> = remember {
+        {
+          val origin = homeOriginInRoot
+          buildList {
+            if (chromeBarBoundsInRoot != Rect.Zero) {
+              add(FrostedRegion(chromeBarBoundsInRoot.translate(-origin), chromeBarCornerPx))
+            }
+            if (currentKeyboardVisible && keyboardBoundsInRoot != Rect.Zero) {
+              val keys = keyboardBoundsInRoot.translate(-origin)
+              // Down to the screen edge, so the navigation bar under the keys is glass too.
+              add(
+                FrostedRegion(
+                  keys.copy(bottom = keys.bottom + 10_000f),
+                  tint = currentKeyboardFrostTint,
+                )
+              )
+            }
+          }
+        }
+      }
+
       if (!inPip) {
-        Box(modifier = Modifier.fillMaxSize().then(homeSwipeOffset)) {
+        Box(
+          modifier =
+            Modifier.fillMaxSize().then(homeSwipeOffset).onGloballyPositioned {
+              homeOriginInRoot = it.boundsInRoot().topLeft
+            }
+        ) {
           WallpaperBackground(
+            frostedRegions = if (frostedGlass) frostedRegions else null,
             showBackgroundImage = showBackgroundImage,
             bottomPadding = wallpaperBottomPadding,
             chromeBottomPadding = bottomPadding,
@@ -2617,6 +2664,7 @@ fun SearchScreen(
               isIndexing = isIndexing,
               modifier =
                 Modifier.onSizeChanged { chromeBarHeightPx = it.height }
+                  .onGloballyPositioned { chromeBarBoundsInRoot = it.boundsInRoot() }
                   .browserTabSwipe(
                     state = browserTabSwipe,
                     enabled = tabSwipeEnabled,
@@ -2858,7 +2906,11 @@ fun SearchScreen(
                 .then(keyboardEntranceOffset)
                 .navigationBarsPadding()
                 .fillMaxWidth()
-                .height(builtInKeyboardHeight),
+                .height(builtInKeyboardHeight)
+                .onGloballyPositioned { keyboardBoundsInRoot = it.boundsInRoot() },
+            // Frosted glass draws the keyboard's tint in the wallpaper, under the navigation bar
+            // too, so the keyboard itself stays clear.
+            backgroundColor = if (frostedGlass) Color.Transparent else null,
             numberRow = keyboardNumberRow,
             onText = {
               if (

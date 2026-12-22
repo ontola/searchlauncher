@@ -23,6 +23,14 @@ object PreferencesKeys {
    * The bar stays solid as a browser overlay, where a page behind it would make it unreadable.
    */
   val SEARCH_BAR_OPACITY = floatPreferencesKey("search_bar_opacity")
+
+  /**
+   * Frosted glass: a chosen wallpaper photo fills the whole screen, also behind the built-in
+   * keyboard, and shows blurred behind the search bar and the keyboard. [SEARCH_BAR_OPACITY] then
+   * sets how much of it shows through both. Off by default: the photo covers only the area above
+   * the keyboard.
+   */
+  val FROSTED_GLASS = booleanPreferencesKey("frosted_glass")
   val BACKGROUND_LAST_IMAGE_URI = stringPreferencesKey("background_last_image_uri")
   val SHOW_WIDGETS = booleanPreferencesKey("show_widgets")
 

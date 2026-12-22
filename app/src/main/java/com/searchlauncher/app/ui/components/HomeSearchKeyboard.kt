@@ -134,6 +134,8 @@ fun HomeSearchKeyboard(
   onBackspace: () -> Unit,
   onGo: () -> Unit,
   modifier: Modifier = Modifier,
+  /** Replaces the surface color behind the keys, such as clear over frosted glass. */
+  backgroundColor: Color? = null,
   numberRow: Boolean = false,
   shortcutHints: Map<Char, KeyboardShortcutHint> = emptyMap(),
   goIcon: ImageBitmap? = null,
@@ -318,7 +320,7 @@ fun HomeSearchKeyboard(
         .then(
           if (onHomeSwipe != null) homeSwipeInput else if (gesturesEnabled) swipeInput else Modifier
         ),
-      color = animatedKeyboardColor(MaterialTheme.colorScheme.surface),
+      color = backgroundColor ?: animatedKeyboardColor(MaterialTheme.colorScheme.surface),
       contentColor = animatedKeyboardColor(MaterialTheme.colorScheme.onSurface),
     ) {
       BoxWithConstraints {

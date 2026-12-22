@@ -53,9 +53,16 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -108,6 +115,19 @@ private fun pageShowing(images: List<Uri>, uriString: String?): Int {
   return startIndex - (startIndex % images.size) + imageIndex
 }
 
+/**
+ * Part of the wallpaper drawn as frosted glass: blurred, then covered with [tint]. [bounds] are in
+ * the wallpaper's own coordinates.
+ */
+data class FrostedRegion(
+  val bounds: Rect,
+  val cornerRadiusPx: Float = 0f,
+  val tint: Color = Color.Transparent,
+)
+
+/** How far frosted glass smears the photo behind it. */
+internal val FROSTED_BLUR_RADIUS = 28.dp
+
 @Composable
 internal fun WallpaperPager(
   folderImages: List<Uri>,
@@ -122,6 +142,7 @@ internal fun WallpaperPager(
     ),
   onScrollInProgressChanged: (Boolean) -> Unit = {},
   userSwipeEnabled: Boolean = true,
+  frostedRegions: (() -> List<FrostedRegion>)? = null,
 ) {
   val context = LocalContext.current
   val reportScrolling by androidx.compose.runtime.rememberUpdatedState(onScrollInProgressChanged)
@@ -188,6 +209,50 @@ internal fun WallpaperPager(
         contentScale = ContentScale.Crop,
         modifier = contentModifier,
       )
+      if (frostedRegions != null) {
+        // A blurred copy of the same picture, shown only where the regions are. The regions stand
+        // still on screen while a page slides, so they are moved back by how far this page is from
+        // the middle of the pager. Read at draw time: the bar and keys move without recomposing.
+        Box(
+          modifier =
+            Modifier.fillMaxSize().clipToBounds().drawWithContent {
+              val regions = frostedRegions()
+              if (regions.isEmpty()) return@drawWithContent
+              val pageShiftPx =
+                ((page - pagerState.currentPage) - pagerState.currentPageOffsetFraction) *
+                  size.width
+              val path = Path()
+              regions.forEach { region ->
+                path.addRoundRect(
+                  RoundRect(
+                    region.bounds.translate(-pageShiftPx, 0f),
+                    CornerRadius(region.cornerRadiusPx),
+                  )
+                )
+              }
+              clipPath(path) {
+                this@drawWithContent.drawContent()
+                regions.forEach { region ->
+                  if (region.tint.alpha > 0f) {
+                    drawRect(
+                      region.tint,
+                      topLeft = region.bounds.translate(-pageShiftPx, 0f).topLeft,
+                      size = region.bounds.size,
+                    )
+                  }
+                }
+              }
+            }
+        ) {
+          AsyncImage(
+            model = folderImages[page % folderImages.size],
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            // RenderEffect blur needs Android 12. Older phones get the sharp photo under the tint.
+            modifier = contentModifier.blur(FROSTED_BLUR_RADIUS),
+          )
+        }
+      }
     }
   }
 }
@@ -224,6 +289,8 @@ fun WallpaperBackground(
   chromeBottomPadding: Dp = bottomPadding,
   /** Moves on every home intent, which always lands on a home screen that is not editing. */
   homeTrigger: Long = 0L,
+  /** Where the wallpaper shows as frosted glass, or null when frosted glass is off. */
+  frostedRegions: (() -> List<FrostedRegion>)? = null,
 ) {
   val context = LocalContext.current
   // The browser overlay is a different activity and has no AppWidgetHost. Drawing widgets there
@@ -344,6 +411,7 @@ fun WallpaperBackground(
         keyboardSwipeRequest = keyboardSwipeRequest,
         onScrollInProgressChanged = onScrollInProgressChanged,
         userSwipeEnabled = pagerFollowsSwipes,
+        frostedRegions = frostedRegions,
       )
     } else {
       // No custom images: the theme window is transparent with FLAG_SHOW_WALLPAPER, so the

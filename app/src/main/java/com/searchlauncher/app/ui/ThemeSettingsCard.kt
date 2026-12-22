@@ -172,6 +172,10 @@ fun ThemeSettingsCard() {
 
       HorizontalDivider()
 
+      FrostedGlassSetting()
+
+      HorizontalDivider()
+
       // Theme Color section
       Text(
         text = "Theme Color",
@@ -537,6 +541,42 @@ private fun calculateColorPickerSampleSize(width: Int, height: Int, maxDimension
     inSampleSize *= 2
   }
   return inSampleSize
+}
+
+/**
+ * Stretches a chosen wallpaper photo under the keyboard and blurs it behind the search bar and the
+ * keyboard. Only a photo picked in the launcher can be blurred; the system wallpaper is drawn by
+ * the system behind the window.
+ */
+@Composable
+private fun FrostedGlassSetting() {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val enabled by
+    remember { context.dataStore.data.map { it[PreferencesKeys.FROSTED_GLASS] ?: false } }
+      .collectAsState(initial = false)
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Column(modifier = Modifier.weight(1f)) {
+      Text(text = "Frosted glass", style = MaterialTheme.typography.titleMedium)
+      Text(
+        text =
+          "Your photo fills the whole screen, also behind the keyboard, and shows blurred behind " +
+            "the search bar and keys. The opacity above sets how much shows through.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+    Switch(
+      checked = enabled,
+      onCheckedChange = { checked ->
+        scope.launch { context.dataStore.edit { it[PreferencesKeys.FROSTED_GLASS] = checked } }
+      },
+    )
+  }
 }
 
 /**
