@@ -946,9 +946,10 @@ fun SearchScreen(
     val topResult = searchResults.getOrNull(keyboardSelectedIndex) ?: searchResults.firstOrNull()
     if (topResult == null) return
     if (topResult is SearchResult.SearchIntent) {
-      if (isFallbackMode && query.isNotEmpty()) {
-        // In fallback mode (e.g. random text), 'Go' should perform the search using the top
-        // shortcut, instead of just expanding the filter.
+      // Same rule as a tap: a search shortcut reached with a query that is not its own alias runs
+      // that query on it, so scrolling to Google and pressing Enter searches instead of swapping
+      // the query for "g ".
+      if (searchIntentRunsQuery(topResult, query, isFallbackMode)) {
         val shortcut =
           app.searchShortcutRepository.items.value.find { it.alias == topResult.trigger }
         if (shortcut != null) {
@@ -968,7 +969,7 @@ fun SearchScreen(
           onQueryChange(topResult.trigger + " ")
         }
       } else {
-        // Normal mode: pressing enter on a shortcut expands it (sub-search)
+        // The query names the shortcut itself (its alias or title): expand it into a sub-search.
         onQueryChange(topResult.trigger + " ")
       }
     } else {
@@ -2438,22 +2439,8 @@ fun SearchScreen(
                         shortcutKey = shortcutKeyFor(result),
                         onClick = {
                           if (result is SearchResult.SearchIntent) {
-                            // If the title implies a direct search (or we
-                            // are in fallback mode with query), perform
-                            // search
-                            // OR if the result title was modified to
-                            // include "Search ... on ..."
-                            // A better check: if query is not empty AND
-                            // it's not just the trigger itself.
-                            // The logic below handles both cases.
-
-                            // If it's a "Search X on Y" action (inferred
-                            // from query context)
-                            if (
-                              query.isNotEmpty() &&
-                                !result.trigger.equals(query.trim(), ignoreCase = true) &&
-                                !result.title.contains(query.trim(), ignoreCase = true)
-                            ) {
+                            // Shared with Enter, so tapping and pressing Enter on a shortcut agree.
+                            if (searchIntentRunsQuery(result, query, isFallbackMode)) {
                               // Perform Search
                               val shortcut =
                                 app.searchShortcutRepository.items.value
@@ -3181,6 +3168,26 @@ internal fun cycleSearchEngineId(
   val here = engines.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
   val size = engines.size
   return engines[((here + step) % size + size) % size].id
+}
+
+/**
+ * Whether committing [result] (a tap, Enter, or the IME's Go) should run [query] on that search
+ * shortcut rather than expand it into a sub-search.
+ *
+ * It expands only when the query names the shortcut itself: its alias ("g") or part of its title
+ * ("goo" for Google). Any other query, such as "atomic.place" with Google scrolled into view, is
+ * what the user wants searched. With no other matches ([fallbackMode]) every query is searched.
+ */
+internal fun searchIntentRunsQuery(
+  result: SearchResult.SearchIntent,
+  query: String,
+  fallbackMode: Boolean,
+): Boolean {
+  val trimmed = query.trim()
+  if (trimmed.isEmpty()) return false
+  if (fallbackMode) return true
+  return !result.trigger.equals(trimmed, ignoreCase = true) &&
+    !result.title.contains(trimmed, ignoreCase = true)
 }
 
 /**
