@@ -2973,10 +2973,13 @@ fun SearchScreen(
               Modifier.align(Alignment.BottomCenter)
                 .then(homeSwipeOffset)
                 .then(keyboardEntranceOffset)
-                .then(keyboardRevealOffset)
                 .navigationBarsPadding()
                 .fillMaxWidth()
                 .height(builtInKeyboardHeight)
+                // The keys slide out of their own box, so they go under the line above the
+                // system's navigation buttons rather than over the buttons.
+                .then(if (keyboardShowsOnTap) Modifier.clipToBounds() else Modifier)
+                .then(keyboardRevealOffset)
                 .onGloballyPositioned { keyboardBoundsInRoot = it.boundsInRoot() },
             // Frosted glass draws the keyboard's tint in the wallpaper, under the navigation bar
             // too, so the keyboard itself stays clear.
