@@ -37,8 +37,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -310,6 +311,8 @@ class SearchRepository(private val context: Context) : BaseRepository() {
   private val downloadIndexer = DownloadIndexer(context)
   private val calendarIndexer = CalendarIndexer(context)
   val privateSpace = PrivateSpaceManager(context)
+  /** Work profiles that are turned off; their apps stay indexed but are not shown. */
+  private val pausedProfiles = PausedProfilesTracker(context)
 
   private val storageReady = kotlinx.coroutines.CompletableDeferred<Unit>()
 
@@ -431,6 +434,11 @@ class SearchRepository(private val context: Context) : BaseRepository() {
           registerCalendarObserver()
           registerDownloadsObserver()
           privateSpace.start()
+          pausedProfiles.start()
+          scope.launch {
+            // Re-run an open search and refresh the drawer when work apps are paused or resumed.
+            pausedProfiles.pausedSerials.drop(1).collect { _searchableContentChanged.emit(Unit) }
+          }
 
           // Pre-cache SearchLauncher's own icon for internal actions
           scope.launch {
@@ -484,16 +492,18 @@ class SearchRepository(private val context: Context) : BaseRepository() {
               app.favoritesRepository.favoriteIds,
               app.historyRepository.historyIds,
               indexUpdated,
-            ) { favIds, histIds, _ ->
-              favIds to histIds
+              pausedProfiles.pausedSerials,
+            ) { favIds, histIds, _, paused ->
+              Triple(favIds, histIds, paused)
             }
-            .collect { (favIds, histIds) ->
+            .collect { (favIds, histIds, paused) ->
               getResults(favIds).let {
                 _favorites.value = it
                 saveResultsToCache(it, isFavorites = true)
               }
+              // Recent apps from a paused work profile come back once it is turned on again.
               getResults(histIds, limit = observedHistoryLimit + 10).let {
-                _recentItems.value = it
+                _recentItems.value = PausedProfiles.filterVisible(it, paused)
                 saveResultsToCache(it, isFavorites = false)
               }
             }
@@ -1888,6 +1898,7 @@ class SearchRepository(private val context: Context) : BaseRepository() {
         if (packageNames.isNullOrEmpty()) scheduleAppsRefresh()
         else packageNames.forEach { scheduleAppsRefresh(it) }
         privateSpace.refresh()
+        pausedProfiles.refresh()
       }
 
       override fun onPackagesUnavailable(
@@ -1898,6 +1909,7 @@ class SearchRepository(private val context: Context) : BaseRepository() {
         if (packageNames.isNullOrEmpty()) scheduleAppsRefresh()
         else packageNames.forEach { scheduleAppsRefresh(it) }
         privateSpace.refresh()
+        pausedProfiles.refresh()
       }
 
       override fun onShortcutsChanged(
@@ -2018,7 +2030,10 @@ class SearchRepository(private val context: Context) : BaseRepository() {
     }
 
   private val _allApps = kotlinx.coroutines.flow.MutableStateFlow<List<SearchResult>>(emptyList())
-  val allApps = _allApps.asStateFlow()
+  val allApps: kotlinx.coroutines.flow.Flow<List<SearchResult>> =
+    _allApps.combine(pausedProfiles.pausedSerials) { apps, paused ->
+      PausedProfiles.filterVisible(apps, paused)
+    }
 
   private suspend fun updateAppsCache() {
     // Conversion is memory-only; launching one IO coroutine per app costs more than the work.
@@ -2422,6 +2437,7 @@ class SearchRepository(private val context: Context) : BaseRepository() {
           queryUsageStats = queryUsageStats,
           documentByNamespaceAndId = documentByNamespaceAndId,
           favoriteKeys = favoriteKeys,
+          pausedProfileSerials = pausedProfiles.pausedSerials.value,
         )
       }
     android.util.Log.v(
