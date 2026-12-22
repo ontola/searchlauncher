@@ -519,6 +519,7 @@ fun SearchScreen(
   var homeSizePx by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
   var chromeBarBoundsInRoot by remember { mutableStateOf(Rect.Zero) }
   var keyboardBoundsInRoot by remember { mutableStateOf(Rect.Zero) }
+  var resultsBoundsInRoot by remember { mutableStateOf(Rect.Zero) }
   val showWidgetsSetting by
     remember { context.dataStore.data.map { it[PreferencesKeys.SHOW_WIDGETS] ?: true } }
       .collectAsState(initial = true)
@@ -1998,6 +1999,7 @@ fun SearchScreen(
         searchColors.surface.copy(alpha = searchBarOpacity * KEYBOARD_FROST_MAX_TINT)
       val currentKeyboardVisible by rememberUpdatedState(builtInKeyboardVisible)
       val currentKeyboardFrostTint by rememberUpdatedState(keyboardFrostTint)
+      val currentResultsShown by rememberUpdatedState(searchResults.isNotEmpty())
       // SearchChromeBar's corner radius.
       val chromeBarCornerPx = with(density) { 16.dp.toPx() }
       val frostedRegions: () -> List<FrostedRegion> = remember {
@@ -2006,6 +2008,9 @@ fun SearchScreen(
           buildList {
             if (chromeBarBoundsInRoot != Rect.Zero) {
               add(FrostedRegion(chromeBarBoundsInRoot.translate(-origin), chromeBarCornerPx))
+            }
+            if (currentResultsShown && resultsBoundsInRoot != Rect.Zero) {
+              add(FrostedRegion(resultsBoundsInRoot.translate(-origin), chromeBarCornerPx))
             }
             if (currentKeyboardVisible && keyboardBoundsInRoot != Rect.Zero) {
               val keys = keyboardBoundsInRoot.translate(-origin)
@@ -2361,14 +2366,22 @@ fun SearchScreen(
                       }
                     }
                     .padding(horizontal = 16.dp)
+                    .onGloballyPositioned { resultsBoundsInRoot = it.boundsInRoot() }
                     .clickable(
                       indication = null,
                       interactionSource = remember { MutableInteractionSource() },
                     ) {},
                 shape = RoundedCornerShape(16.dp),
-                color = resultsColor,
+                // Frosted glass: the same see-through tint as the search bar, over the blurred
+                // photo that the wallpaper draws behind this panel.
+                color =
+                  if (frostedGlass)
+                    MaterialTheme.colorScheme
+                      .surfaceColorAtElevation(2.dp)
+                      .copy(alpha = searchBarOpacity)
+                  else resultsColor,
                 contentColor = resultsContentColor,
-                tonalElevation = if (chromeBarColor != null) 0.dp else 2.dp,
+                tonalElevation = if (chromeBarColor != null || frostedGlass) 0.dp else 2.dp,
                 shadowElevation = if (chromeBarColor != null) 8.dp else 0.dp,
               ) {
                 if (isLoading) {
