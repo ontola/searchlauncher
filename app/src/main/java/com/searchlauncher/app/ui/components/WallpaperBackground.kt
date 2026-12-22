@@ -60,9 +60,13 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -210,6 +214,22 @@ internal fun WallpaperPager(
         modifier = contentModifier,
       )
       if (frostedRegions != null) {
+        // Under the keys the photo carries on as its own reflection, blurred, so the whole picture
+        // stays visible above the keyboard and the glass below still matches it.
+        val blurPx =
+          with(androidx.compose.ui.platform.LocalDensity.current) { FROSTED_BLUR_RADIUS.toPx() }
+        AsyncImage(
+          model = folderImages[page % folderImages.size],
+          contentDescription = null,
+          contentScale = ContentScale.Crop,
+          modifier =
+            contentModifier.graphicsLayer {
+              scaleY = -1f
+              transformOrigin = TransformOrigin(0.5f, 1f)
+              // RenderEffect blur needs Android 12; older phones get a sharp reflection.
+              renderEffect = BlurEffect(blurPx, blurPx, TileMode.Clamp)
+            },
+        )
         // A blurred copy of the same picture, shown only where the regions are. The regions stand
         // still on screen while a page slides, so they are moved back by how far this page is from
         // the middle of the pager. Read at draw time: the bar and keys move without recomposing.

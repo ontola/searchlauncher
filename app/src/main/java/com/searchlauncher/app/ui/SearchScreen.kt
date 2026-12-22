@@ -1610,8 +1610,6 @@ fun SearchScreen(
    */
   val wallpaperBottomPadding =
     when {
-      // The photo runs under the keys and the navigation bar, where it shows as frosted glass.
-      frostedGlass -> 0.dp
       // Resting home shows the whole wallpaper; the keys rise over it rather than resizing it.
       keyboardShowsOnTap -> with(density) { navigationBarBottomPx.toDp() }
       useBuiltInKeyboard -> builtInKeyboardHeight + with(density) { navigationBarBottomPx.toDp() }

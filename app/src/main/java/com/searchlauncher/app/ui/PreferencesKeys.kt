@@ -25,10 +25,9 @@ object PreferencesKeys {
   val SEARCH_BAR_OPACITY = floatPreferencesKey("search_bar_opacity")
 
   /**
-   * Frosted glass: a chosen wallpaper photo fills the whole screen, also behind the built-in
-   * keyboard, and shows blurred behind the search bar and the keyboard. [SEARCH_BAR_OPACITY] then
-   * sets how much of it shows through both. Off by default: the photo covers only the area above
-   * the keyboard.
+   * Frosted glass: a chosen wallpaper photo stays above the built-in keyboard, a blurred reflection
+   * of it fills the space behind the keys, and the search bar shows it blurred.
+   * [SEARCH_BAR_OPACITY] then sets how much shows through the bar and the keys. Off by default.
    */
   val FROSTED_GLASS = booleanPreferencesKey("frosted_glass")
   val BACKGROUND_LAST_IMAGE_URI = stringPreferencesKey("background_last_image_uri")
