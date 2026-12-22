@@ -564,8 +564,8 @@ private fun FrostedGlassSetting() {
       Text(text = "Frosted glass", style = MaterialTheme.typography.titleMedium)
       Text(
         text =
-          "Your photo fills the whole screen, also behind the keyboard, and shows blurred behind " +
-            "the search bar and keys. The opacity above sets how much shows through.",
+          "The keyboard follows the opacity above. With a photo picked in SearchLauncher, the " +
+            "photo also fills the screen behind the keys and shows blurred behind the bar and keys.",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )

@@ -506,9 +506,12 @@ fun SearchScreen(
   val frostedGlassSetting by
     remember { context.dataStore.data.map { it[PreferencesKeys.FROSTED_GLASS] ?: false } }
       .collectAsState(initial = false)
+  // On the home screen the keys and the navigation bar then follow the opacity slider, so even the
+  // system wallpaper shows through them.
+  val seeThroughKeys = frostedGlassSetting && showBackgroundImage
   // Only a photo the launcher draws itself can be blurred or stretched; the system wallpaper sits
   // behind the window, out of reach.
-  val frostedGlass = frostedGlassSetting && showBackgroundImage && folderImages.isNotEmpty()
+  val frostedGlass = seeThroughKeys && folderImages.isNotEmpty()
   // Where the search bar and the built-in keys sit, so the wallpaper can frost exactly that much.
   // Kept in root coordinates next to the home screen's own origin: the tab swipe moves all three
   // together, so the difference stays put. Only read while drawing.
@@ -2886,10 +2889,16 @@ fun SearchScreen(
         modifier = Modifier.align(Alignment.BottomCenter),
         manageWindow = browserTabSwipeEnabled && isActive,
       ) {
-        val destination =
-          browserTabSwipe.tab?.let { Color(it.frameColorArgb) } ?: searchColors.surface
+        // Frosted glass draws this strip in the wallpaper, as part of the keyboard's glass.
+        val resting =
+          when {
+            frostedGlass -> searchColors.surface.copy(alpha = 0f)
+            seeThroughKeys -> searchColors.surface.copy(alpha = searchBarOpacity)
+            else -> searchColors.surface
+          }
+        val destination = browserTabSwipe.tab?.let { Color(it.frameColorArgb) } ?: resting
         androidx.compose.ui.graphics.lerp(
-          searchColors.surface,
+          resting,
           destination,
           (browserTabSwipe.offsetPx / browserTabSwipe.viewportWidthPx.coerceAtLeast(1)).coerceIn(
             0f,
@@ -2910,7 +2919,12 @@ fun SearchScreen(
                 .onGloballyPositioned { keyboardBoundsInRoot = it.boundsInRoot() },
             // Frosted glass draws the keyboard's tint in the wallpaper, under the navigation bar
             // too, so the keyboard itself stays clear.
-            backgroundColor = if (frostedGlass) Color.Transparent else null,
+            backgroundColor =
+              when {
+                frostedGlass -> Color.Transparent
+                seeThroughKeys -> searchColors.surface.copy(alpha = searchBarOpacity)
+                else -> null
+              },
             numberRow = keyboardNumberRow,
             onText = {
               if (
