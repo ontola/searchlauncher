@@ -161,6 +161,12 @@ class FavoritesBarLayoutTest {
   }
 
   @Test
+  fun `icon size is hidden when the favorites bar is set to zero rows`() {
+    assertFalse(shouldShowFavoritesIconSizeSetting(historyLimit = -1, maxRowsSetting = 0))
+    assertFalse(shouldShowFavoritesIconSizeSetting(historyLimit = 5, maxRowsSetting = 0))
+  }
+
+  @Test
   fun `a larger icon size still applies with a fixed row count and auto history`() {
     val compact =
       computeFavoritesBarLayout(

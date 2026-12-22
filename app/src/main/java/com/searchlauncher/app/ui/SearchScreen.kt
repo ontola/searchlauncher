@@ -63,6 +63,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -127,6 +128,7 @@ import com.searchlauncher.app.ui.components.BookmarkDialog
 import com.searchlauncher.app.ui.components.ConsentDialog
 import com.searchlauncher.app.ui.components.FAVORITES_MAX_ROWS_AUTO
 import com.searchlauncher.app.ui.components.FavoritesRow
+import com.searchlauncher.app.ui.components.FrostedRegion
 import com.searchlauncher.app.ui.components.MostUsedAppsPill
 import com.searchlauncher.app.ui.components.PrivacyPolicyDialog
 import com.searchlauncher.app.ui.components.ResultMenuActions
@@ -498,10 +500,25 @@ fun SearchScreen(
   val searchBarOpacity by
     remember {
         context.dataStore.data.map {
-          (it[PreferencesKeys.SEARCH_BAR_OPACITY] ?: 1f).coerceIn(0f, 1f)
+          (it[PreferencesKeys.SEARCH_BAR_OPACITY] ?: PreferencesKeys.DEFAULT_SEARCH_BAR_OPACITY)
+            .coerceIn(0f, 1f)
         }
       }
-      .collectAsState(initial = 1f)
+      .collectAsState(initial = PreferencesKeys.DEFAULT_SEARCH_BAR_OPACITY)
+  // One slider for everything: below 100% the search bar, the results and the keys (with the
+  // navigation bar under them) all let the wallpaper through on the home screen.
+  val seeThroughKeys = searchBarOpacity < 1f && showBackgroundImage
+  // Only a photo the launcher draws itself can be blurred or stretched; the system wallpaper sits
+  // behind the window, out of reach.
+  val frostedGlass = seeThroughKeys && folderImages.isNotEmpty()
+  // Where the search bar and the built-in keys sit, so the wallpaper can frost exactly that much.
+  // Kept in root coordinates next to the home screen's own origin: the tab swipe moves all three
+  // together, so the difference stays put. Only read while drawing.
+  var homeOriginInRoot by remember { mutableStateOf(Offset.Zero) }
+  var homeSizePx by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+  var chromeBarBoundsInRoot by remember { mutableStateOf(Rect.Zero) }
+  var keyboardBoundsInRoot by remember { mutableStateOf(Rect.Zero) }
+  var resultsBoundsInRoot by remember { mutableStateOf(Rect.Zero) }
   val showWidgetsSetting by
     remember { context.dataStore.data.map { it[PreferencesKeys.SHOW_WIDGETS] ?: true } }
       .collectAsState(initial = true)
@@ -1318,11 +1335,17 @@ fun SearchScreen(
 
   // Tapping the field when it is already focused produces no focus change, so nothing would
   // re-open a dismissed keyboard; show it explicitly on every press.
-  LaunchedEffect(searchFieldInteractionSource, useBuiltInKeyboard) {
+  LaunchedEffect(searchFieldInteractionSource, useBuiltInKeyboard, keyboardShowsOnTap) {
     searchFieldInteractionSource.interactions.collect { interaction ->
       if (interaction is androidx.compose.foundation.interaction.PressInteraction.Release) {
-        focusRequester.requestFocus()
-        if (!useBuiltInKeyboard) Ime.show(view) else keyboardTapped = true
+        if (keyboardShowsOnTap && keyboardTapped) {
+          // A second tap on the bar puts the keys away again and lets go of the field.
+          keyboardTapped = false
+          focusManager.clearFocus()
+        } else {
+          focusRequester.requestFocus()
+          if (!useBuiltInKeyboard) Ime.show(view) else keyboardTapped = true
+        }
       }
     }
   }
@@ -1576,11 +1599,34 @@ fun SearchScreen(
           (1f - keyboardEntrance.value) * builtInKeyboardHeight.toPx()
         else 0f
     }
+  // With "Always show keyboard" off the keys slide in and out on home. Like the entrance above,
+  // the layout changes once and the keys and chrome are translated; while hiding, the keys stay
+  // laid out until they are off screen.
+  val keyboardReveal = remember { Animatable(if (builtInKeyboardVisible) 1f else 0f) }
+  LaunchedEffect(builtInKeyboardVisible, keyboardShowsOnTap) {
+    val target = if (builtInKeyboardVisible) 1f else 0f
+    if (keyboardShowsOnTap) {
+      keyboardReveal.animateTo(
+        target,
+        tween(180, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+      )
+    } else keyboardReveal.snapTo(target)
+  }
+  val keyboardHiding by remember { derivedStateOf { keyboardReveal.value > 0f } }
+  val keyboardLaidOut = builtInKeyboardVisible || (keyboardShowsOnTap && keyboardHiding)
+  val keyboardRevealOffset =
+    Modifier.graphicsLayer {
+      translationY =
+        // Only while the keys are laid out: at rest without them, the chrome already sits low.
+        if (keyboardShowsOnTap && keyboardLaidOut)
+          (1f - keyboardReveal.value) * builtInKeyboardHeight.toPx()
+        else 0f
+    }
   val bottomPadding =
     with(density) {
       when {
         useBuiltInKeyboard ->
-          navigationBarBottomPx.toDp() + if (builtInKeyboardVisible) builtInKeyboardHeight else 0.dp
+          navigationBarBottomPx.toDp() + if (keyboardLaidOut) builtInKeyboardHeight else 0.dp
         else ->
           Ime.systemKeyboardChromeInsetPx(
               riseWithKeyboard = riseWithKeyboard,
@@ -1603,10 +1649,22 @@ fun SearchScreen(
    * keyboard height whether the IME is up or not. Overlay search has no wallpaper, so it shares the
    * chrome inset.
    */
+  // Frosted glass mirrors the photo at the top of the keys, so it ends exactly there. Measured
+  // rather than added up, and only an actual change of that edge recomposes.
+  val frostedPhotoBottomPadding by remember {
+    derivedStateOf {
+      val keys = keyboardBoundsInRoot
+      if (keys == Rect.Zero || homeSizePx.height == 0) null
+      else (homeOriginInRoot.y + homeSizePx.height - keys.top).coerceAtLeast(0f)
+    }
+  }
   val wallpaperBottomPadding =
     when {
-      // Resting home shows the whole wallpaper; the keys rise over it rather than resizing it.
-      keyboardShowsOnTap -> with(density) { navigationBarBottomPx.toDp() }
+      // Hidden-until-tapped keys: the picture fills the screen and never moves as they come and
+      // go; the keys frost it instead.
+      keyboardShowsOnTap -> 0.dp
+      frostedGlass && builtInKeyboardVisible && frostedPhotoBottomPadding != null ->
+        with(density) { frostedPhotoBottomPadding!!.toDp() }
       useBuiltInKeyboard -> builtInKeyboardHeight + with(density) { navigationBarBottomPx.toDp() }
       riseWithKeyboard || isMultiWindow -> bottomPadding
       else -> with(density) { reservedKeyboardHeightPx.toDp() }
@@ -2002,9 +2060,46 @@ fun SearchScreen(
       // launcher leaves as one screen rather than as a hole opening around a floating preview.
       val homeSwipeOffset = Modifier.graphicsLayer { translationX = browserTabSwipe.offsetPx }
 
+      val keyboardFrostTint = searchColors.surface.copy(alpha = searchBarOpacity)
+      val currentKeyboardVisible by rememberUpdatedState(keyboardLaidOut)
+      val currentKeyboardFrostTint by rememberUpdatedState(keyboardFrostTint)
+      val currentResultsShown by rememberUpdatedState(searchResults.isNotEmpty())
+      // SearchChromeBar's corner radius.
+      val chromeBarCornerPx = with(density) { 16.dp.toPx() }
+      val frostedRegions: () -> List<FrostedRegion> = remember {
+        {
+          val origin = homeOriginInRoot
+          buildList {
+            if (chromeBarBoundsInRoot != Rect.Zero) {
+              add(FrostedRegion(chromeBarBoundsInRoot.translate(-origin), chromeBarCornerPx))
+            }
+            if (currentResultsShown && resultsBoundsInRoot != Rect.Zero) {
+              add(FrostedRegion(resultsBoundsInRoot.translate(-origin), chromeBarCornerPx))
+            }
+            if (currentKeyboardVisible && keyboardBoundsInRoot != Rect.Zero) {
+              val keys = keyboardBoundsInRoot.translate(-origin)
+              // Down to the screen edge, so the navigation bar under the keys is glass too.
+              add(
+                FrostedRegion(
+                  keys.copy(bottom = keys.bottom + 10_000f),
+                  tint = currentKeyboardFrostTint,
+                )
+              )
+            }
+          }
+        }
+      }
+
       if (!inPip) {
-        Box(modifier = Modifier.fillMaxSize().then(homeSwipeOffset)) {
+        Box(
+          modifier =
+            Modifier.fillMaxSize().then(homeSwipeOffset).onGloballyPositioned {
+              homeOriginInRoot = it.boundsInRoot().topLeft
+              homeSizePx = it.size
+            }
+        ) {
           WallpaperBackground(
+            frostedRegions = if (frostedGlass) frostedRegions else null,
             showBackgroundImage = showBackgroundImage,
             bottomPadding = wallpaperBottomPadding,
             chromeBottomPadding = bottomPadding,
@@ -2309,10 +2404,11 @@ fun SearchScreen(
             Modifier.fillMaxSize()
               .then(homeSwipeOffset)
               .then(keyboardEntranceOffset)
+              .then(keyboardRevealOffset)
               .then(
                 if (useBuiltInKeyboard) {
                   Modifier.navigationBarsPadding()
-                    .padding(bottom = if (builtInKeyboardVisible) builtInKeyboardHeight else 0.dp)
+                    .padding(bottom = if (keyboardLaidOut) builtInKeyboardHeight else 0.dp)
                 } else Modifier.padding(bottom = bottomPadding)
               )
               .statusBarsPadding()
@@ -2338,14 +2434,22 @@ fun SearchScreen(
                       }
                     }
                     .padding(horizontal = 16.dp)
+                    .onGloballyPositioned { resultsBoundsInRoot = it.boundsInRoot() }
                     .clickable(
                       indication = null,
                       interactionSource = remember { MutableInteractionSource() },
                     ) {},
                 shape = RoundedCornerShape(16.dp),
-                color = resultsColor,
+                // Frosted glass: the same see-through tint as the search bar, over the blurred
+                // photo that the wallpaper draws behind this panel.
+                color =
+                  if (seeThroughKeys)
+                    MaterialTheme.colorScheme
+                      .surfaceColorAtElevation(2.dp)
+                      .copy(alpha = searchBarOpacity)
+                  else resultsColor,
                 contentColor = resultsContentColor,
-                tonalElevation = if (chromeBarColor != null) 0.dp else 2.dp,
+                tonalElevation = if (chromeBarColor != null || seeThroughKeys) 0.dp else 2.dp,
                 shadowElevation = if (chromeBarColor != null) 8.dp else 0.dp,
               ) {
                 if (isLoading) {
@@ -2404,8 +2508,13 @@ fun SearchScreen(
                             .then(
                               if (index == keyboardSelectedIndex)
                                 Modifier.background(
-                                  if (chromeBarColor != null) resultsColor
-                                  else MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp)
+                                  when {
+                                    chromeBarColor != null -> resultsColor
+                                    // The row's own veil marks it; a background here would be
+                                    // a solid frame in see-through results.
+                                    seeThroughKeys -> Color.Transparent
+                                    else -> MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp)
+                                  }
                                 )
                               else Modifier
                             )
@@ -2428,6 +2537,7 @@ fun SearchScreen(
                             ),
                         result = result,
                         highlighted = index == keyboardSelectedIndex,
+                        seeThrough = seeThroughKeys,
                         isFavorite =
                           isDisplayedAsFavorite(
                             result,
@@ -2582,7 +2692,8 @@ fun SearchScreen(
                         SearchOptions.normalizeId(result.id) in searchOptionFavoriteIds
                       },
                     )
-                  } else {
+                  } else if (favoritesMaxRows != 0) {
+                    // Rows set to 0 hides the favorites bar on home altogether.
                     Column {
                       if (showUsagePill && historyLimit != 0) {
                         MostUsedAppsPill(
@@ -2642,6 +2753,7 @@ fun SearchScreen(
 
             SearchChromeBar(
               isIndexing = isIndexing,
+              onBarBoundsInRoot = { chromeBarBoundsInRoot = it },
               modifier =
                 Modifier.onSizeChanged { chromeBarHeightPx = it.height }
                   .browserTabSwipe(
@@ -2867,10 +2979,16 @@ fun SearchScreen(
         modifier = Modifier.align(Alignment.BottomCenter),
         manageWindow = browserTabSwipeEnabled && isActive,
       ) {
-        val destination =
-          browserTabSwipe.tab?.let { Color(it.frameColorArgb) } ?: searchColors.surface
+        // Frosted glass draws this strip in the wallpaper, as part of the keyboard's glass.
+        val resting =
+          when {
+            frostedGlass -> searchColors.surface.copy(alpha = 0f)
+            seeThroughKeys -> searchColors.surface.copy(alpha = searchBarOpacity)
+            else -> searchColors.surface
+          }
+        val destination = browserTabSwipe.tab?.let { Color(it.frameColorArgb) } ?: resting
         androidx.compose.ui.graphics.lerp(
-          searchColors.surface,
+          resting,
           destination,
           (browserTabSwipe.offsetPx / browserTabSwipe.viewportWidthPx.coerceAtLeast(1)).coerceIn(
             0f,
@@ -2878,7 +2996,7 @@ fun SearchScreen(
           ),
         )
       }
-      if (builtInKeyboardVisible) {
+      if (keyboardLaidOut) {
         MaterialTheme(colorScheme = searchColors) {
           com.searchlauncher.app.ui.components.HomeSearchKeyboard(
             modifier =
@@ -2887,7 +3005,21 @@ fun SearchScreen(
                 .then(keyboardEntranceOffset)
                 .navigationBarsPadding()
                 .fillMaxWidth()
-                .height(builtInKeyboardHeight),
+                .height(builtInKeyboardHeight)
+                // The keys slide out of their own box, so they go under the line above the
+                // system's navigation buttons rather than over the buttons.
+                .then(if (keyboardShowsOnTap) Modifier.clipToBounds() else Modifier)
+                .then(keyboardRevealOffset)
+                .onGloballyPositioned { keyboardBoundsInRoot = it.boundsInRoot() },
+            // Frosted glass draws the keyboard's tint in the wallpaper, under the navigation bar
+            // too, so the keyboard itself stays clear.
+            keyOpacity = if (seeThroughKeys) searchBarOpacity else 1f,
+            backgroundColor =
+              when {
+                frostedGlass -> Color.Transparent
+                seeThroughKeys -> searchColors.surface.copy(alpha = searchBarOpacity)
+                else -> null
+              },
             numberRow = keyboardNumberRow,
             onText = {
               if (
