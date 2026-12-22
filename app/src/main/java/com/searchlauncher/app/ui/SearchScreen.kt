@@ -2933,6 +2933,7 @@ fun SearchScreen(
                 .onGloballyPositioned { keyboardBoundsInRoot = it.boundsInRoot() },
             // Frosted glass draws the keyboard's tint in the wallpaper, under the navigation bar
             // too, so the keyboard itself stays clear.
+            keyOpacity = if (seeThroughKeys) searchBarOpacity else 1f,
             backgroundColor =
               when {
                 frostedGlass -> Color.Transparent

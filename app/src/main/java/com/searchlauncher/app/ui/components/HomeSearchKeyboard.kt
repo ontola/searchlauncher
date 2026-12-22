@@ -136,6 +136,8 @@ fun HomeSearchKeyboard(
   modifier: Modifier = Modifier,
   /** Replaces the surface color behind the keys, such as clear over frosted glass. */
   backgroundColor: Color? = null,
+  /** Opacity of the key backgrounds. Labels and icons always stay solid. */
+  keyOpacity: Float = 1f,
   numberRow: Boolean = false,
   shortcutHints: Map<Char, KeyboardShortcutHint> = emptyMap(),
   goIcon: ImageBitmap? = null,
@@ -300,12 +302,14 @@ fun HomeSearchKeyboard(
   val keyColors =
     KeyboardKeyColors(
       animatedKeyboardColor(
-        if (dark) colors.surfaceColorAtElevation(3.dp) else colors.surfaceVariant
-      ),
+          if (dark) colors.surfaceColorAtElevation(3.dp) else colors.surfaceVariant
+        )
+        .let { it.copy(alpha = it.alpha * keyOpacity) },
       animatedKeyboardColor(if (dark) colors.onSurface else colors.onSurfaceVariant),
       animatedKeyboardColor(
-        if (dark) colors.surfaceColorAtElevation(6.dp) else colors.secondaryContainer
-      ),
+          if (dark) colors.surfaceColorAtElevation(6.dp) else colors.secondaryContainer
+        )
+        .let { it.copy(alpha = it.alpha * keyOpacity) },
       animatedKeyboardColor(if (dark) colors.onSurface else colors.onSecondaryContainer),
     )
   val rollover = remember { KeyRollover() }
