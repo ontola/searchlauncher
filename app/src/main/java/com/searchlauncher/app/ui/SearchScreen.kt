@@ -1605,7 +1605,10 @@ fun SearchScreen(
   val keyboardRevealOffset =
     Modifier.graphicsLayer {
       translationY =
-        if (keyboardShowsOnTap) (1f - keyboardReveal.value) * builtInKeyboardHeight.toPx() else 0f
+        // Only while the keys are laid out: at rest without them, the chrome already sits low.
+        if (keyboardShowsOnTap && keyboardLaidOut)
+          (1f - keyboardReveal.value) * builtInKeyboardHeight.toPx()
+        else 0f
     }
   val bottomPadding =
     with(density) {
