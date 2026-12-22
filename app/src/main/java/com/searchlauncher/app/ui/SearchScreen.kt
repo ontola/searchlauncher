@@ -1981,16 +1981,29 @@ fun SearchScreen(
       // launcher leaves as one screen rather than as a hole opening around a floating preview.
       val homeSwipeOffset = Modifier.graphicsLayer { translationX = browserTabSwipe.offsetPx }
 
-      val keyboardFrostTint = searchColors.surface.copy(alpha = searchBarOpacity)
+      // Glass stays glass: even a solid search bar leaves the reflection visible behind the keys.
+      val keyboardFrostTint =
+        searchColors.surface.copy(alpha = searchBarOpacity * KEYBOARD_FROST_MAX_TINT)
       val currentKeyboardVisible by rememberUpdatedState(builtInKeyboardVisible)
       val currentKeyboardFrostTint by rememberUpdatedState(keyboardFrostTint)
+      // SearchChromeBar's corner radius, which is also its side margin.
       val chromeBarCornerPx = with(density) { 16.dp.toPx() }
       val frostedRegions: () -> List<FrostedRegion> = remember {
         {
           val origin = homeOriginInRoot
           buildList {
             if (chromeBarBoundsInRoot != Rect.Zero) {
-              add(FrostedRegion(chromeBarBoundsInRoot.translate(-origin), chromeBarCornerPx))
+              // Measured outside the bar's own 16dp side margins, which are not part of the pill.
+              val bar = chromeBarBoundsInRoot.translate(-origin)
+              add(
+                FrostedRegion(
+                  bar.copy(
+                    left = bar.left + chromeBarCornerPx,
+                    right = bar.right - chromeBarCornerPx,
+                  ),
+                  chromeBarCornerPx,
+                )
+              )
             }
             if (currentKeyboardVisible && keyboardBoundsInRoot != Rect.Zero) {
               val keys = keyboardBoundsInRoot.translate(-origin)
@@ -3416,3 +3429,6 @@ internal fun prioritizeActiveShortcut(
 ): List<SearchResult> =
   if (active == null) results
   else listOf(active) + results.filterNot { it.id == active.id && it.namespace == active.namespace }
+
+/** How thick the tint over frosted keys gets with the opacity slider at 100%. */
+private const val KEYBOARD_FROST_MAX_TINT = 0.6f
