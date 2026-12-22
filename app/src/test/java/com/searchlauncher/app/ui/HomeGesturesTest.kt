@@ -9,6 +9,14 @@ import org.junit.Test
 
 class HomeGesturesTest {
   @Test
+  fun downSwipeSideFollowsWhereItStarts() {
+    assertEquals(HomeGesture.SwipeDownLeft, downSwipeGesture(0.1f))
+    assertEquals(HomeGesture.SwipeDownLeft, downSwipeGesture(0.49f))
+    assertEquals(HomeGesture.SwipeDownRight, downSwipeGesture(0.5f))
+    assertEquals(HomeGesture.SwipeDownRight, downSwipeGesture(0.9f))
+  }
+
+  @Test
   fun defaultsMatchTheOldFixedGestures() {
     val split = resolveGestureBindings(preferencesOf(), separateShade = true)
     assertEquals(GestureAction.AppDrawer, split.getValue(HomeGesture.SwipeUp).action)

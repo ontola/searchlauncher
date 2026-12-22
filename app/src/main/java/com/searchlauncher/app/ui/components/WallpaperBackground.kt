@@ -8,6 +8,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -42,8 +44,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,6 +72,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -301,6 +304,8 @@ fun WallpaperBackground(
   folderImages: List<Uri> = emptyList(),
   lastImageUriString: String? = null,
   onLongPress: (Offset) -> Unit = {},
+  /** Puts away keys that are up and returns true, so the tap does nothing else. */
+  hideKeysOnTap: () -> Boolean = { false },
   onTap: () -> Unit = {},
   onPageChanged: (Uri) -> Unit = {},
   keyboardSwipeRequest: Int = 0,
@@ -375,6 +380,8 @@ fun WallpaperBackground(
 
   val currentOnGesture by androidx.compose.runtime.rememberUpdatedState(onGesture)
   val bottomSafeZone = rememberBottomSwipeSafeZone()
+  val hostView = androidx.compose.ui.platform.LocalView.current
+  val currentHideKeysOnTap by androidx.compose.runtime.rememberUpdatedState(hideKeysOnTap)
   Box(
     modifier =
       modifier
@@ -397,9 +404,9 @@ fun WallpaperBackground(
             val gesture =
               when {
                 dragAmount.y > 20 && dragAmount.y > kotlin.math.abs(dragAmount.x) ->
-                  if (change.position.x < size.width / 2)
-                    com.searchlauncher.app.ui.HomeGesture.SwipeDownLeft
-                  else com.searchlauncher.app.ui.HomeGesture.SwipeDownRight
+                  com.searchlauncher.app.ui.downSwipeGesture(
+                    change.position.x / size.width.coerceAtLeast(1)
+                  )
                 dragAmount.y < -20 && -dragAmount.y > kotlin.math.abs(dragAmount.x) ->
                   com.searchlauncher.app.ui.HomeGesture.SwipeUp
                 dragAmount.x < -20 -> com.searchlauncher.app.ui.HomeGesture.SwipeLeft
@@ -422,7 +429,13 @@ fun WallpaperBackground(
                 { currentOnGesture(com.searchlauncher.app.ui.HomeGesture.DoubleTap) }
               } else null,
             onTap = {
-              if (activeWidgetId != -1) {
+              if (com.searchlauncher.app.ui.Ime.isVisible(hostView)) {
+                // A tap beside the system keys puts them away first, as it does in most apps.
+                // Toggling the widgets in the same tap would change the screen behind them too.
+                com.searchlauncher.app.ui.Ime.hide(hostView)
+              } else if (currentHideKeysOnTap()) {
+                // The built-in keys, put away the same way.
+              } else if (activeWidgetId != -1) {
                 // Tapping away from a widget being edited means "done". It leaves the editor and
                 // stops there: hiding the widgets in the same gesture would take away the thing
                 // that was just being arranged. A second tap then toggles them as it always does.
@@ -473,8 +486,11 @@ fun WallpaperBackground(
 
     val scope = rememberCoroutineScope()
 
-    // Nested scroll for handling "Pull Down" on widgets to open notifications
-    var accumulatedPull by remember { mutableFloatStateOf(0f) }
+    // The widget column scrolls, so a pull down over it reaches us as overscroll rather than as the
+    // background's drag. It has to pick the same side the background would: this used to open
+    // notifications wherever it started, which took the right-hand Quick Settings swipe away as
+    // soon as a widget was added. One action per touch, like the background's drag.
+    val widgetPull = remember { WidgetPullTracker() }
     val nestedScrollConnection = remember {
       object : NestedScrollConnection {
         override fun onPostScroll(
@@ -482,19 +498,15 @@ fun WallpaperBackground(
           available: Offset,
           source: NestedScrollSource,
         ): Offset {
-          if (available.y > 0) {
-            accumulatedPull += available.y
-            if (accumulatedPull > 150f) { // Threshold
-              accumulatedPull = 0f
-              currentOnGesture(com.searchlauncher.app.ui.HomeGesture.SwipeDownLeft)
-            }
-          } else {
-            accumulatedPull = 0f
+          if (source == NestedScrollSource.UserInput) {
+            widgetPull.onOverscroll(available.y)?.let { currentOnGesture(it) }
           }
           return super.onPostScroll(consumed, available, source)
         }
       }
     }
+    val widgetColumnScroll = rememberScrollState()
+    val widgetColumnAtTop by remember { derivedStateOf { widgetColumnScroll.value == 0 } }
 
     if (widgetsEnabled && widgets.isNotEmpty()) {
       AnimatedVisibility(visible = showWidgets, enter = fadeIn(), exit = fadeOut()) {
@@ -503,7 +515,17 @@ fun WallpaperBackground(
           BackHandler { activeWidgetId = -1 }
         }
 
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+          modifier =
+            Modifier.fillMaxSize().pointerInput(Unit) {
+              // Only watches where each touch starts; the scroll and the widgets still get it.
+              awaitEachGesture {
+                val down =
+                  awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                widgetPull.onDown(down.position.x / size.width.coerceAtLeast(1))
+              }
+            }
+        ) {
           if (isAnyWidgetActive) {
             Box(
               modifier =
@@ -555,7 +577,7 @@ fun WallpaperBackground(
                         // only one that needs to scroll.
                         if (columnIndex == widgetColumns.lastIndex) {
                           Modifier.nestedScroll(nestedScrollConnection)
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(widgetColumnScroll)
                         } else {
                           Modifier
                         }
@@ -612,10 +634,55 @@ fun WallpaperBackground(
                           onLongPressListener = action
                         }
 
+                        /**
+                         * Called with the screen side when a pull down starts on this widget and
+                         * nothing under the finger can scroll up. Null while pulls must reach the
+                         * widget (editing, or the column scrolled down and able to scroll back).
+                         */
+                        var onPullDown: ((Float) -> Unit)? = null
+                        private val touchSlop =
+                          android.view.ViewConfiguration.get(context).scaledTouchSlop
+                        private var downX = 0f
+                        private var downY = 0f
+                        private var downRawX = 0f
+                        private var pullBlocked = false
+                        private var pulling = false
+
                         override fun onInterceptTouchEvent(ev: android.view.MotionEvent): Boolean {
                           gestureDetector.onTouchEvent(ev)
+                          when (ev.actionMasked) {
+                            android.view.MotionEvent.ACTION_DOWN -> {
+                              downX = ev.x
+                              downY = ev.y
+                              downRawX = ev.rawX
+                              pulling = false
+                              // A list inside the widget that can still scroll up owns the pull.
+                              pullBlocked = canScrollUpAt(this, ev.x.toInt(), ev.y.toInt())
+                            }
+                            android.view.MotionEvent.ACTION_MOVE -> {
+                              val pull = onPullDown
+                              val dy = ev.y - downY
+                              val dx = kotlin.math.abs(ev.x - downX)
+                              if (
+                                pull != null &&
+                                  !pullBlocked &&
+                                  ev.pointerCount == 1 &&
+                                  dy > touchSlop &&
+                                  dy > dx * 2
+                              ) {
+                                // Taking the touch sends the widget a cancel, so the press it
+                                // started does not turn into a click.
+                                pulling = true
+                                pull(downRawX / resources.displayMetrics.widthPixels)
+                                return true
+                              }
+                            }
+                          }
                           return super.onInterceptTouchEvent(ev)
                         }
+
+                        override fun onTouchEvent(event: android.view.MotionEvent): Boolean =
+                          pulling || super.onTouchEvent(event)
 
                         override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
                           gestureDetector.onTouchEvent(ev)
@@ -687,10 +754,22 @@ fun WallpaperBackground(
                             } else {
                               null
                             }
+                          val inScrollingColumn = columnIndex == widgetColumns.lastIndex
+                          val pullDownOnWidget: ((Float) -> Unit)? =
+                            if (activeWidgetId == -1 && (!inScrollingColumn || widgetColumnAtTop)) {
+                              { xFraction ->
+                                currentOnGesture(
+                                  com.searchlauncher.app.ui.downSwipeGesture(xFraction)
+                                )
+                              }
+                            } else {
+                              null
+                            }
                           AndroidView(
                             factory = { ctx ->
                               val container = WidgetContainerView(ctx)
                               container.setOnLongPressAction(startWidgetEdit)
+                              container.onPullDown = pullDownOnWidget
 
                               val activity = ctx as? MainActivity
                               if (activity != null) {
@@ -707,6 +786,7 @@ fun WallpaperBackground(
                             },
                             update = { container ->
                               container.setOnLongPressAction(startWidgetEdit)
+                              container.onPullDown = pullDownOnWidget
                             },
                             modifier = androidViewModifier,
                           )
@@ -802,6 +882,49 @@ fun WallpaperBackground(
       }
     }
   }
+}
+
+/**
+ * Turns overscroll of the widget column into one downward swipe per touch, on the side where the
+ * touch started.
+ */
+internal class WidgetPullTracker(private val thresholdPx: Float = 150f) {
+  private var startFraction = 0f
+  private var pulled = 0f
+  private var fired = false
+
+  fun onDown(xFraction: Float) {
+    startFraction = xFraction
+    pulled = 0f
+    fired = false
+  }
+
+  /** Returns the gesture to run once [thresholdPx] of downward overscroll has built up. */
+  fun onOverscroll(dy: Float): com.searchlauncher.app.ui.HomeGesture? {
+    if (fired) return null
+    if (dy <= 0f) {
+      pulled = 0f
+      return null
+    }
+    pulled += dy
+    if (pulled < thresholdPx) return null
+    fired = true
+    return com.searchlauncher.app.ui.downSwipeGesture(startFraction)
+  }
+}
+
+/** Whether a view under ([x], [y]) in [parent]'s coordinates can still scroll its content up. */
+private fun canScrollUpAt(parent: android.view.ViewGroup, x: Int, y: Int): Boolean {
+  for (i in parent.childCount - 1 downTo 0) {
+    val child = parent.getChildAt(i)
+    if (child.visibility != android.view.View.VISIBLE) continue
+    val localX = x + parent.scrollX - child.left
+    val localY = y + parent.scrollY - child.top
+    if (localX < 0 || localY < 0 || localX >= child.width || localY >= child.height) continue
+    if (child.canScrollVertically(-1)) return true
+    if (child is android.view.ViewGroup && canScrollUpAt(child, localX, localY)) return true
+  }
+  return false
 }
 
 /**
