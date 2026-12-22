@@ -503,12 +503,9 @@ fun SearchScreen(
         }
       }
       .collectAsState(initial = 1f)
-  val frostedGlassSetting by
-    remember { context.dataStore.data.map { it[PreferencesKeys.FROSTED_GLASS] ?: false } }
-      .collectAsState(initial = false)
-  // On the home screen the keys and the navigation bar then follow the opacity slider, so even the
-  // system wallpaper shows through them.
-  val seeThroughKeys = frostedGlassSetting && showBackgroundImage
+  // One slider for everything: below 100% the search bar, the results and the keys (with the
+  // navigation bar under them) all let the wallpaper through on the home screen.
+  val seeThroughKeys = searchBarOpacity < 1f && showBackgroundImage
   // Only a photo the launcher draws itself can be blurred or stretched; the system wallpaper sits
   // behind the window, out of reach.
   val frostedGlass = seeThroughKeys && folderImages.isNotEmpty()
@@ -1994,9 +1991,7 @@ fun SearchScreen(
       // launcher leaves as one screen rather than as a hole opening around a floating preview.
       val homeSwipeOffset = Modifier.graphicsLayer { translationX = browserTabSwipe.offsetPx }
 
-      // Glass stays glass: even a solid search bar leaves the reflection visible behind the keys.
-      val keyboardFrostTint =
-        searchColors.surface.copy(alpha = searchBarOpacity * KEYBOARD_FROST_MAX_TINT)
+      val keyboardFrostTint = searchColors.surface.copy(alpha = searchBarOpacity)
       val currentKeyboardVisible by rememberUpdatedState(builtInKeyboardVisible)
       val currentKeyboardFrostTint by rememberUpdatedState(keyboardFrostTint)
       val currentResultsShown by rememberUpdatedState(searchResults.isNotEmpty())
@@ -2375,13 +2370,13 @@ fun SearchScreen(
                 // Frosted glass: the same see-through tint as the search bar, over the blurred
                 // photo that the wallpaper draws behind this panel.
                 color =
-                  if (frostedGlass)
+                  if (seeThroughKeys)
                     MaterialTheme.colorScheme
                       .surfaceColorAtElevation(2.dp)
                       .copy(alpha = searchBarOpacity)
                   else resultsColor,
                 contentColor = resultsContentColor,
-                tonalElevation = if (chromeBarColor != null || frostedGlass) 0.dp else 2.dp,
+                tonalElevation = if (chromeBarColor != null || seeThroughKeys) 0.dp else 2.dp,
                 shadowElevation = if (chromeBarColor != null) 8.dp else 0.dp,
               ) {
                 if (isLoading) {
@@ -3446,6 +3441,3 @@ internal fun prioritizeActiveShortcut(
 ): List<SearchResult> =
   if (active == null) results
   else listOf(active) + results.filterNot { it.id == active.id && it.namespace == active.namespace }
-
-/** How thick the tint over frosted keys gets with the opacity slider at 100%. */
-private const val KEYBOARD_FROST_MAX_TINT = 0.6f

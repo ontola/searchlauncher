@@ -18,18 +18,12 @@ object PreferencesKeys {
   val OLED_MODE = booleanPreferencesKey("oled_mode")
 
   /**
-   * Opacity of the search bar's background on the home screen, from 0 (only the text and icons
-   * float over the wallpaper) to 1 (solid, the default). Text and icons always stay fully opaque.
-   * The bar stays solid as a browser overlay, where a page behind it would make it unreadable.
+   * Opacity of the home screen's search bar, results panel and built-in keyboard, from 0 (only the
+   * text and icons float over the wallpaper) to 1 (solid, the default). Below 1, a photo picked in
+   * the launcher shows as frosted glass behind them and is reflected under the keys. Text and icons
+   * always stay fully opaque. As a browser overlay everything stays solid.
    */
   val SEARCH_BAR_OPACITY = floatPreferencesKey("search_bar_opacity")
-
-  /**
-   * Frosted glass: a chosen wallpaper photo stays above the built-in keyboard, a blurred reflection
-   * of it fills the space behind the keys, and the search bar shows it blurred.
-   * [SEARCH_BAR_OPACITY] then sets how much shows through the bar and the keys. Off by default.
-   */
-  val FROSTED_GLASS = booleanPreferencesKey("frosted_glass")
   val BACKGROUND_LAST_IMAGE_URI = stringPreferencesKey("background_last_image_uri")
   val SHOW_WIDGETS = booleanPreferencesKey("show_widgets")
 

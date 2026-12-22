@@ -172,10 +172,6 @@ fun ThemeSettingsCard() {
 
       HorizontalDivider()
 
-      FrostedGlassSetting()
-
-      HorizontalDivider()
-
       // Theme Color section
       Text(
         text = "Theme Color",
@@ -544,44 +540,8 @@ private fun calculateColorPickerSampleSize(width: Int, height: Int, maxDimension
 }
 
 /**
- * Stretches a chosen wallpaper photo under the keyboard and blurs it behind the search bar and the
- * keyboard. Only a photo picked in the launcher can be blurred; the system wallpaper is drawn by
- * the system behind the window.
- */
-@Composable
-private fun FrostedGlassSetting() {
-  val context = LocalContext.current
-  val scope = rememberCoroutineScope()
-  val enabled by
-    remember { context.dataStore.data.map { it[PreferencesKeys.FROSTED_GLASS] ?: false } }
-      .collectAsState(initial = false)
-  Row(
-    modifier = Modifier.fillMaxWidth(),
-    horizontalArrangement = Arrangement.SpaceBetween,
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Column(modifier = Modifier.weight(1f)) {
-      Text(text = "Frosted glass", style = MaterialTheme.typography.titleMedium)
-      Text(
-        text =
-          "The keyboard follows the opacity above. With a photo picked in SearchLauncher, a " +
-            "blurred reflection of it fills the space behind the keys, and the bar is frosted too.",
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
-    }
-    Switch(
-      checked = enabled,
-      onCheckedChange = { checked ->
-        scope.launch { context.dataStore.edit { it[PreferencesKeys.FROSTED_GLASS] = checked } }
-      },
-    )
-  }
-}
-
-/**
- * How see-through the search bar's background is on the home screen. Only the background fades:
- * hint, query and icons stay fully opaque, so the bar stays readable on any wallpaper.
+ * How see-through the home screen's search bar, results and keyboard are, frosted glass included.
+ * Only backgrounds fade: hint, query, labels and icons stay fully opaque.
  */
 @Composable
 private fun SearchBarOpacitySetting() {
@@ -604,7 +564,7 @@ private fun SearchBarOpacitySetting() {
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Text(text = "Search bar opacity", style = MaterialTheme.typography.titleMedium)
+      Text(text = "Opacity", style = MaterialTheme.typography.titleMedium)
       Text(
         text = "${(value * 100).roundToInt()}%",
         style = MaterialTheme.typography.titleMedium,
@@ -612,7 +572,10 @@ private fun SearchBarOpacitySetting() {
       )
     }
     Text(
-      text = "How much of the wallpaper shows through the search bar. Text and icons stay solid.",
+      text =
+        "How much of the wallpaper shows through the search bar, results and keyboard. Below " +
+          "100%, a photo picked in SearchLauncher turns to frosted glass behind them and is " +
+          "reflected under the keys. Text and icons stay solid.",
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
