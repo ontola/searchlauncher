@@ -1998,24 +1998,14 @@ fun SearchScreen(
         searchColors.surface.copy(alpha = searchBarOpacity * KEYBOARD_FROST_MAX_TINT)
       val currentKeyboardVisible by rememberUpdatedState(builtInKeyboardVisible)
       val currentKeyboardFrostTint by rememberUpdatedState(keyboardFrostTint)
-      // SearchChromeBar's corner radius, which is also its side margin.
+      // SearchChromeBar's corner radius.
       val chromeBarCornerPx = with(density) { 16.dp.toPx() }
       val frostedRegions: () -> List<FrostedRegion> = remember {
         {
           val origin = homeOriginInRoot
           buildList {
             if (chromeBarBoundsInRoot != Rect.Zero) {
-              // Measured outside the bar's own 16dp side margins, which are not part of the pill.
-              val bar = chromeBarBoundsInRoot.translate(-origin)
-              add(
-                FrostedRegion(
-                  bar.copy(
-                    left = bar.left + chromeBarCornerPx,
-                    right = bar.right - chromeBarCornerPx,
-                  ),
-                  chromeBarCornerPx,
-                )
-              )
+              add(FrostedRegion(chromeBarBoundsInRoot.translate(-origin), chromeBarCornerPx))
             }
             if (currentKeyboardVisible && keyboardBoundsInRoot != Rect.Zero) {
               val keys = keyboardBoundsInRoot.translate(-origin)
@@ -2689,9 +2679,9 @@ fun SearchScreen(
 
             SearchChromeBar(
               isIndexing = isIndexing,
+              onBarBoundsInRoot = { chromeBarBoundsInRoot = it },
               modifier =
                 Modifier.onSizeChanged { chromeBarHeightPx = it.height }
-                  .onGloballyPositioned { chromeBarBoundsInRoot = it.boundsInRoot() }
                   .browserTabSwipe(
                     state = browserTabSwipe,
                     enabled = tabSwipeEnabled,
