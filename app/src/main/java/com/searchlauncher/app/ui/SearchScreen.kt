@@ -1846,8 +1846,33 @@ fun SearchScreen(
           )
     ) {
       var isListening by remember { mutableStateOf(false) }
+      // Held on the built-in keyboard's empty Go key: words appear as they are recognised.
+      var voiceHold by remember { mutableStateOf(false) }
+      val voiceLevel = remember { mutableFloatStateOf(0f) }
+      // The keyboard's hold-to-speak asks for the microphone mid-gesture, so after the grant it
+      // waits for the next hold instead of listening on its own.
+      var listenAfterGrant by remember { mutableStateOf(true) }
       val speechRecognizer: android.speech.SpeechRecognizer = remember {
         SpeechRecognizer.createSpeechRecognizer(context)
+      }
+
+      fun startListening() {
+        try {
+          val intent =
+            Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+              putExtra(
+                android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+              )
+              putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            }
+          voiceLevel.floatValue = 0f
+          speechRecognizer.startListening(intent)
+          isListening = true
+        } catch (e: Exception) {
+          Toast.makeText(context, "Voice search error", Toast.LENGTH_SHORT).show()
+          isListening = false
+        }
       }
 
       val permissionLauncher =
@@ -1855,51 +1880,46 @@ fun SearchScreen(
           androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
         ) { isGranted ->
           if (isGranted) {
-            try {
-              val intent =
-                Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                  putExtra(
-                    android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                    android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
-                  )
-                  putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                }
-              speechRecognizer.startListening(intent)
-              isListening = true
-            } catch (e: Exception) {
-              Toast.makeText(context, "Voice search error", Toast.LENGTH_SHORT).show()
-              isListening = false
-            }
+            if (listenAfterGrant) startListening()
+            else Toast.makeText(context, "Hold the key to speak", Toast.LENGTH_SHORT).show()
           } else {
             Toast.makeText(context, "Permission needed for voice search", Toast.LENGTH_SHORT).show()
           }
         }
 
+      fun hasMicrophone() =
+        context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+          android.content.pm.PackageManager.PERMISSION_GRANTED
+
       val startOrStopVoiceSearch: () -> Unit = {
         if (isListening) {
           speechRecognizer.stopListening()
           isListening = false
-        } else if (
-          context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
-            android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-          try {
-            val intent =
-              Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(
-                  android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                  android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
-                )
-                putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-              }
-            speechRecognizer.startListening(intent)
-            isListening = true
-          } catch (e: Exception) {
-            Toast.makeText(context, "Voice search error", Toast.LENGTH_SHORT).show()
-            isListening = false
-          }
+        } else if (hasMicrophone()) {
+          startListening()
         } else {
+          listenAfterGrant = true
           permissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+        }
+      }
+
+      val startVoiceHold: () -> Unit = {
+        if (hasMicrophone()) {
+          if (isListening) speechRecognizer.cancel()
+          voiceHold = true
+          startListening()
+        } else {
+          listenAfterGrant = false
+          permissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+        }
+      }
+
+      val stopVoiceHold: () -> Unit = {
+        if (voiceHold) {
+          voiceHold = false
+          // Stop, not cancel: the recogniser still delivers what was said before the release.
+          if (isListening) speechRecognizer.stopListening()
+          isListening = false
         }
       }
 
@@ -1918,7 +1938,11 @@ fun SearchScreen(
 
             override fun onBeginningOfSpeech() {}
 
-            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onRmsChanged(rmsdB: Float) {
+              // Roughly -2 (silence) to 10 dB (loud); smoothed so the key's ring does not flicker.
+              val target = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+              voiceLevel.floatValue = voiceLevel.floatValue * 0.6f + target * 0.4f
+            }
 
             override fun onBufferReceived(buffer: ByteArray?) {}
 
@@ -1939,7 +1963,9 @@ fun SearchScreen(
             }
 
             override fun onPartialResults(partialResults: Bundle?) {
-              // Optional: update query in real-time
+              if (!voiceHold) return
+              val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+              partial?.firstOrNull()?.takeIf { it.isNotBlank() }?.let { onQueryChange(it) }
             }
 
             override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -2891,6 +2917,17 @@ fun SearchScreen(
               else updateSearchField(textFieldValue.deleteKeyboardText())
             },
             onGo = ::submitSearch,
+            // Nothing typed means Go has nothing to open: it becomes hold-to-speak. It stays so
+            // while held, though the words that come in fill the query.
+            voiceInput =
+              if (query.isEmpty() || voiceHold)
+                com.searchlauncher.app.ui.components.KeyboardVoiceInput(
+                  listening = voiceHold && isListening,
+                  level = { voiceLevel.floatValue },
+                  onStart = startVoiceHold,
+                  onStop = stopVoiceHold,
+                )
+              else null,
             onHomeSwipe =
               if (keyboardGesturesEnabled && query.isEmpty() && onOpenBrowserContext == null) {
                 { swipe ->
