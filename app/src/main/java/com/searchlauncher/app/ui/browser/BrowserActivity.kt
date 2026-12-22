@@ -2262,7 +2262,6 @@ internal fun BrowserScreen(
           },
           onHide = { chromeHiddenByUser = true },
           tabsOverviewOpen = tabsOverviewOpen,
-          onOpenTabsOverview = ::openTabsOverview,
           onCloseTabsOverview = { tabsOverviewOpen = false },
           modifier =
             Modifier.onSizeChanged { chromeHeightPx = it.height }
@@ -2562,7 +2561,6 @@ private fun BrowserLauncherChrome(
   onHistoryCapacityChanged: (Int) -> Unit,
   onHide: () -> Unit,
   tabsOverviewOpen: Boolean,
-  onOpenTabsOverview: () -> Unit,
   onCloseTabsOverview: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -2570,8 +2568,9 @@ private fun BrowserLauncherChrome(
     modifier =
       modifier
         .fillMaxWidth()
-        // Tab-swipe, hide and tabs-overview gestures cover the whole chrome section, favorites
-        // row included. Favorites taps and long-press reordering consume their own events first,
+        // Tab-swipe, hide and close-overview gestures cover the whole chrome section, favorites
+        // row included. A swipe up does nothing special here: the tab counter opens the overview.
+        // Favorites taps and long-press reordering consume their own events first,
         // so they win.
         .pointerInput(
           onHide,
@@ -2579,7 +2578,6 @@ private fun BrowserLauncherChrome(
           onTabDrag,
           onTabDragEnd,
           tabsOverviewOpen,
-          onOpenTabsOverview,
           onCloseTabsOverview,
         ) {
           val threshold = 24.dp.toPx()
@@ -2595,8 +2593,7 @@ private fun BrowserLauncherChrome(
               horizontalGesture == true -> onTabDragEnd()
               // Whichever direction the finger travelled furthest in wins, so a wobbly swipe
               // still does the one thing it was mostly aiming at.
-              upwardDrag >= threshold && upwardDrag > downwardDrag -> onOpenTabsOverview()
-              downwardDrag >= threshold -> onHide()
+              downwardDrag >= threshold && downwardDrag > upwardDrag -> onHide()
             }
             downwardDrag = 0f
             upwardDrag = 0f

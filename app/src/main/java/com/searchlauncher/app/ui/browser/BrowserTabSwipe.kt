@@ -78,8 +78,10 @@ internal fun rememberBrowserTabSwipeState(): BrowserTabSwipeState = remember {
 
 /**
  * The launcher end of the browser's own chrome-bar gestures: drag sideways to pull the newest tab
- * in from the screen edge ([onOpenLastTab]), up to raise the tabs overview ([onOpenTabsOverview]),
- * or — while it is up — back down to put it away again ([onCloseTabsOverview]).
+ * in from the screen edge ([onOpenLastTab]), or, while the tabs overview is up, down to put it away
+ * again ([onCloseTabsOverview]). A swipe up is the home screen's own swipe up ([onSwipeUp]), so the
+ * bar does not answer it differently from the rest of the screen; the tab counter in the bar is how
+ * the overview opens.
  *
  * All are claimed during [PointerEventPass.Initial] because the chrome bar's own children (the
  * search field, the icon buttons) would otherwise swallow the movement. A downward drag with no
@@ -91,7 +93,8 @@ internal fun Modifier.browserTabSwipe(
   enabled: Boolean,
   /** Only then does a downward drag mean anything here. */
   tabsOverviewOpen: Boolean,
-  onOpenTabsOverview: () -> Unit,
+  /** The home screen's swipe-up action. Not run while the overview is up. */
+  onSwipeUp: () -> Unit,
   onCloseTabsOverview: () -> Unit,
   /**
    * The swipe has gone far enough to open the tab and the finger is off. Runs before the settle
@@ -115,7 +118,7 @@ internal fun Modifier.browserTabSwipe(
   var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
   // Callback identities change when the large home composition updates (e.g. on first movement).
   // They must not restart pointerInput and cancel a drag already owned by this toolbar.
-  val openOverview by rememberUpdatedState(onOpenTabsOverview)
+  val swipeUp by rememberUpdatedState(onSwipeUp)
   val closeOverview by rememberUpdatedState(onCloseTabsOverview)
   val commitTab by rememberUpdatedState(onCommitLastTab)
   val openTab by rememberUpdatedState(onOpenLastTab)
@@ -187,7 +190,7 @@ internal fun Modifier.browserTabSwipe(
         }
 
         if (gesture == Gesture.UPWARD) {
-          if (-totalY >= overviewThreshold) openOverview()
+          if (!tabsOverviewOpen && -totalY >= overviewThreshold) swipeUp()
           return@awaitEachGesture
         }
         if (gesture == Gesture.DOWNWARD) {

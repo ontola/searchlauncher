@@ -1645,7 +1645,7 @@ fun SearchScreen(
   val bottomSectionHeightPx =
     bottomDockHeightPx.takeIf { it > 0 }
       ?: (chromeBarHeightPx + if (favoritesRowVisible) favoritesRowHeightPx else 0)
-  // Tabs overview, opened by the same up-swipe on the chrome bar that opens it in the browser.
+  // Tabs overview, opened by the tab counter in the chrome bar, as in the browser.
   // The tabs are the browser's own live objects, so closing one here closes it there too.
   var overviewTabs by remember { mutableStateOf<BrowserTabs?>(null) }
   // Live: the store holds its tab list in Compose state, so opening or closing a tab in the
@@ -1660,7 +1660,7 @@ fun SearchScreen(
     )
 
   fun openTabsOverview() {
-    // Opens even with nothing to show — the strip has an empty state, and a gesture that silently
+    // Opens even with nothing to show — the strip has an empty state, and a tap that silently
     // does nothing reads as broken rather than as "no tabs".
     overviewTabs = BrowserTabStore.tabs?.takeIf { it.items.isNotEmpty() }
     tabsOverviewRendered = true
@@ -2621,7 +2621,9 @@ fun SearchScreen(
                     state = browserTabSwipe,
                     enabled = tabSwipeEnabled,
                     tabsOverviewOpen = tabsOverviewOpen,
-                    onOpenTabsOverview = ::openTabsOverview,
+                    // The same swipe up as anywhere else on the home screen; the tab counter in the
+                    // bar opens the tabs overview.
+                    onSwipeUp = { performHomeGesture(HomeGesture.SwipeUp) },
                     onCloseTabsOverview = { tabsOverviewOpen = false },
                     onCommitLastTab = ::retractKeyboardForTab,
                     // The preview has finished travelling and is standing where the page belongs;
