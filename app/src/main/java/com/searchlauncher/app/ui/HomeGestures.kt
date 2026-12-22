@@ -3,13 +3,15 @@ package com.searchlauncher.app.ui
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 
-/** The home-screen swipes a user can rebind (issue #161). */
+/** The home-screen swipes and taps a user can rebind (issue #161). */
 enum class HomeGesture(val label: String, prefName: String) {
   SwipeUp("Swipe up", "gesture_swipe_up"),
   SwipeDownLeft("Swipe down on the left", "gesture_swipe_down_left"),
   SwipeDownRight("Swipe down on the right", "gesture_swipe_down_right"),
   SwipeLeft("Swipe left", "gesture_swipe_left"),
-  SwipeRight("Swipe right", "gesture_swipe_right");
+  SwipeRight("Swipe right", "gesture_swipe_right"),
+  /** A double tap on an empty part of the home screen. */
+  DoubleTap("Double tap", "gesture_double_tap");
 
   val actionKey = stringPreferencesKey(prefName)
   /** Package name of the app to open, only read when the action is [GestureAction.OpenApp]. */
@@ -23,7 +25,12 @@ enum class GestureAction(val id: String, val label: String) {
   AppDrawer("app_drawer", "App drawer"),
   NextWallpaper("next_wallpaper", "Next background"),
   PreviousWallpaper("previous_wallpaper", "Previous background"),
-  OpenApp("open_app", "Open an app");
+  OpenApp("open_app", "Open an app"),
+  /**
+   * Turns the screen off and locks the phone, through
+   * [com.searchlauncher.app.util.ScreenLockService].
+   */
+  LockScreen("lock_screen", "Lock screen");
 
   companion object {
     fun fromId(id: String?): GestureAction? = entries.firstOrNull { it.id == id }
@@ -34,8 +41,8 @@ data class GestureBinding(val action: GestureAction, val appPackage: String? = n
 
 /**
  * What each gesture did before it could be changed: up for the app drawer, down on the left for
- * notifications, down on the right for Quick Settings only on phones with a separate tray, and
- * sideways to page through the background images.
+ * notifications, down on the right for Quick Settings only on phones with a separate tray, sideways
+ * to page through the background images, and a double tap doing nothing.
  */
 fun defaultGestureAction(gesture: HomeGesture, separateShade: Boolean): GestureAction =
   when (gesture) {
@@ -45,6 +52,8 @@ fun defaultGestureAction(gesture: HomeGesture, separateShade: Boolean): GestureA
       if (separateShade) GestureAction.QuickSettings else GestureAction.Notifications
     HomeGesture.SwipeLeft -> GestureAction.NextWallpaper
     HomeGesture.SwipeRight -> GestureAction.PreviousWallpaper
+    // Off by default: listening for a second tap delays every single tap on the background.
+    HomeGesture.DoubleTap -> GestureAction.Nothing
   }
 
 /**
