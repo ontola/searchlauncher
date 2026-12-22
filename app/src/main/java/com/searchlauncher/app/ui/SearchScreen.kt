@@ -2665,7 +2665,8 @@ fun SearchScreen(
                         SearchOptions.normalizeId(result.id) in searchOptionFavoriteIds
                       },
                     )
-                  } else {
+                  } else if (favoritesMaxRows != 0) {
+                    // Rows set to 0 hides the favorites bar on home altogether.
                     Column {
                       if (showUsagePill && historyLimit != 0) {
                         MostUsedAppsPill(

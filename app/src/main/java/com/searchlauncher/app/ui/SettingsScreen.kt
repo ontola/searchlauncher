@@ -215,7 +215,7 @@ fun SettingsScreen(
             Text(text = "Rows", style = MaterialTheme.typography.bodyMedium)
             Text(
               text =
-                "Auto wraps when favorites overflow. A number always uses that many rows, filled with recents.",
+                "Auto wraps when favorites overflow. A number always uses that many rows, filled with recents. 0 hides the bar.",
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
             )
@@ -225,7 +225,14 @@ fun SettingsScreen(
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
               val rowModes =
-                listOf("Auto" to FAVORITES_MAX_ROWS_AUTO, "1" to 1, "2" to 2, "3" to 3, "4" to 4)
+                listOf(
+                  "Auto" to FAVORITES_MAX_ROWS_AUTO,
+                  "0" to 0,
+                  "1" to 1,
+                  "2" to 2,
+                  "3" to 3,
+                  "4" to 4,
+                )
               rowModes.forEach { (label, value) ->
                 val isSelected = favoritesMaxRows.value == value
                 if (isSelected) {

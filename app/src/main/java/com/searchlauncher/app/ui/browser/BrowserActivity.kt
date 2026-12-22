@@ -2631,7 +2631,8 @@ private fun BrowserLauncherChrome(
         .padding(top = 8.dp, bottom = 4.dp)
   ) {
     AnimatedVisibility(
-      visible = showFavorites && (favorites.isNotEmpty() || historyItems.isNotEmpty()),
+      visible =
+        showFavorites && maxRows != 0 && (favorites.isNotEmpty() || historyItems.isNotEmpty()),
       enter = expandVertically() + fadeIn(),
       exit = shrinkVertically() + fadeOut(),
     ) {
