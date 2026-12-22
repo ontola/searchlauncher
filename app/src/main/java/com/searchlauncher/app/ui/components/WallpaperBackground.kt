@@ -204,7 +204,9 @@ internal fun WallpaperPager(
     modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),
     userScrollEnabled = userSwipeEnabled && folderImages.size > 1,
   ) { page ->
-    Box(modifier = Modifier.fillMaxSize()) {
+    // Clipped: a blurred reflection spreads past its own edges and would show beside the next
+    // picture while it is still off screen.
+    Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
       AsyncImage(
         model = folderImages[page % folderImages.size],
         contentDescription = null,

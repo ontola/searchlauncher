@@ -516,6 +516,7 @@ fun SearchScreen(
   // Kept in root coordinates next to the home screen's own origin: the tab swipe moves all three
   // together, so the difference stays put. Only read while drawing.
   var homeOriginInRoot by remember { mutableStateOf(Offset.Zero) }
+  var homeSizePx by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
   var chromeBarBoundsInRoot by remember { mutableStateOf(Rect.Zero) }
   var keyboardBoundsInRoot by remember { mutableStateOf(Rect.Zero) }
   val showWidgetsSetting by
@@ -1608,8 +1609,19 @@ fun SearchScreen(
    * keyboard height whether the IME is up or not. Overlay search has no wallpaper, so it shares the
    * chrome inset.
    */
+  // Frosted glass mirrors the photo at the top of the keys, so it ends exactly there. Measured
+  // rather than added up, and only an actual change of that edge recomposes.
+  val frostedPhotoBottomPadding by remember {
+    derivedStateOf {
+      val keys = keyboardBoundsInRoot
+      if (keys == Rect.Zero || homeSizePx.height == 0) null
+      else (homeOriginInRoot.y + homeSizePx.height - keys.top).coerceAtLeast(0f)
+    }
+  }
   val wallpaperBottomPadding =
     when {
+      frostedGlass && builtInKeyboardVisible && frostedPhotoBottomPadding != null ->
+        with(density) { frostedPhotoBottomPadding!!.toDp() }
       // Resting home shows the whole wallpaper; the keys rise over it rather than resizing it.
       keyboardShowsOnTap -> with(density) { navigationBarBottomPx.toDp() }
       useBuiltInKeyboard -> builtInKeyboardHeight + with(density) { navigationBarBottomPx.toDp() }
@@ -2024,6 +2036,7 @@ fun SearchScreen(
           modifier =
             Modifier.fillMaxSize().then(homeSwipeOffset).onGloballyPositioned {
               homeOriginInRoot = it.boundsInRoot().topLeft
+              homeSizePx = it.size
             }
         ) {
           WallpaperBackground(
