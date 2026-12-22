@@ -45,7 +45,15 @@ Propagation is often minutes, sometimes up to 24–48h. Then click **DNS check**
 
 ## Current media
 
-The homepage uses web-sized WebP exports of `marketing/captures/v0.0.39/phone`
-and the motion graphics demo rendered by `marketing/video` (`node render.mjs full`), re-encoded
-for the web with ffmpeg at CRF 25. The MP4 is self-hosted with `preload="none"`.
-`assets/social-preview.jpg` comes from the current store feature graphic.
+The homepage and repository README share the same 720 × 1600 WebP screenshots
+in `website/assets/`. Update the files here to refresh both galleries. The store
+screenshots in `fastlane/` have a separate release cycle.
+
+The captures use SearchLauncher 0.1.15 in dark mode on an Android 16 emulator
+with demo contacts, the built-in keyboard and 48% opacity. The wallpaper is
+[Thomas K’s photograph of the Belledonne mountains on Unsplash](https://unsplash.com/photos/snow-capped-mountains-reflected-in-a-calm-lake-at-dusk-_EehQjlwyYg).
+The social preview uses the home screenshot with the feature layout from
+`marketing/generate.py`.
+
+The motion graphics demo is rendered by `marketing/video` (`node render.mjs full`),
+re-encoded for the web with ffmpeg at CRF 25 and self-hosted with `preload="none"`.
