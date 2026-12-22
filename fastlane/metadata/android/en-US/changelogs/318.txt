@@ -1,0 +1,1 @@
+One Opacity slider for the search bar, results and keyboard, with frosted glass over your own photo. Double tap home to lock the screen. Hold the empty Go key to speak a search. Downloads resume after a dropped connection. Paused work apps are hidden, and several gesture and freeze fixes.
