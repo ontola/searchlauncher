@@ -57,18 +57,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -145,6 +148,39 @@ data class FrostedRegion(
 
 /** How far frosted glass smears the photo behind it. */
 internal val FROSTED_BLUR_RADIUS = 28.dp
+
+/** The widget row starts [topPadding] below the wallpaper origin, before horizontal padding. */
+internal fun Modifier.frostWidgets(
+  frostedRegions: (() -> List<FrostedRegion>)?,
+  topPadding: Dp,
+): Modifier {
+  if (frostedRegions == null || android.os.Build.VERSION.SDK_INT < 31) return this
+  return drawWithCache {
+    val offsetY = -topPadding.roundToPx().toFloat()
+    val bounds = Rect(Offset.Zero, size)
+    val mask = Path()
+    for (region in frostedRegions()) {
+      val local = region.bounds.translate(0f, offsetY)
+      if (local.overlaps(bounds)) {
+        mask.addRoundRect(RoundRect(local, CornerRadius(region.cornerRadiusPx)))
+      }
+    }
+    if (mask.isEmpty) return@drawWithCache onDrawWithContent { drawContent() }
+
+    // Record live AppWidgetHostViews once. Clip after blurring so the edges sample the full
+    // widget, and exclude the sharp layer underneath even where the blurred pixels are translucent.
+    val sharp = obtainGraphicsLayer()
+    val blurred = obtainGraphicsLayer()
+    val radius = FROSTED_BLUR_RADIUS.toPx()
+    blurred.renderEffect = BlurEffect(radius, radius, TileMode.Decal)
+    onDrawWithContent {
+      sharp.record { this@onDrawWithContent.drawContent() }
+      blurred.record { drawLayer(sharp) }
+      clipPath(mask, ClipOp.Difference) { drawLayer(sharp) }
+      clipPath(mask) { drawLayer(blurred) }
+    }
+  }
+}
 
 @Composable
 internal fun WallpaperPager(
@@ -563,6 +599,7 @@ fun WallpaperBackground(
                 Modifier.padding(top = topPadding)
                   .fillMaxWidth()
                   .height(widgetListHeight)
+                  .frostWidgets(frostedRegions, topPadding)
                   .padding(start = 16.dp, end = 16.dp)
                   .clipToBounds(),
               horizontalArrangement = Arrangement.spacedBy(columnSpacing),
