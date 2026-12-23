@@ -25,8 +25,7 @@ object PreferencesKeys {
    */
   val SEARCH_BAR_OPACITY = floatPreferencesKey("search_bar_opacity")
 
-  /** 80%: frosted glass out of the box, while text on a busy photo stays readable. */
-  const val DEFAULT_SEARCH_BAR_OPACITY = 0.8f
+  const val DEFAULT_SEARCH_BAR_OPACITY = 0.4f
   val BACKGROUND_LAST_IMAGE_URI = stringPreferencesKey("background_last_image_uri")
   val SHOW_WIDGETS = booleanPreferencesKey("show_widgets")
 
