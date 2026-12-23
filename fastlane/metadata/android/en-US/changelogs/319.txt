@@ -1,0 +1,3 @@
+The search bar, results and built-in keyboard now default to 40% opacity so more of your wallpaper shows through. Any opacity you already chose stays in place.
+
+On Android 12 and newer, widgets now blur behind search results when you use a photo as your wallpaper in SearchLauncher. The rest of each widget stays sharp.
