@@ -49,6 +49,16 @@ Choose a photo in SearchLauncher and adjust **Opacity** to let it show through t
 - **Launcher** - Use it as your default homescreen
 - **Widget** - Add the most powerful search bar to your existing launcher / homescreen
 
+## Alternatives
+
+SearchLauncher is not the right fit for everyone. Some honest alternatives:
+
+- **[KISS Launcher](https://kisslauncher.com/)** - Open source, very light search launcher. Pick it if you mainly want to find apps, contacts and settings quickly and prefer your regular browser for the web. SearchLauncher adds web shortcuts, a built-in ad-blocking browser with tabs, widgets and its own keyboard, at the cost of a much larger app.
+- **[Niagara Launcher](https://niagaralauncher.app/)** - Polished minimal launcher with an alphabetical app list and notifications inline, built for one-handed use. Good if you browse your apps rather than type. SearchLauncher is search-first and fully free, without a paid tier.
+- **[Olauncher](https://github.com/tanujnotes/Olauncher)** - Open source, text-only launcher meant to reduce phone use. Choose it for a distraction-free home screen; SearchLauncher aims to get you to things faster, not to use the phone less.
+- **[Lawnchair](https://lawnchair.app/)** - Open source launcher with a Pixel-style grid of icons and folders. Better if you want a classic home screen you can theme in detail. You can also keep it and add SearchLauncher as a search bar widget.
+- **Your phone's own launcher with the Google search bar** - Nothing extra to install, and it searches the web with Google. SearchLauncher searches your phone and many sites from one bar, opens results without leaving the app, and blocks ads and trackers by default.
+
 ## Architecture
 
 - **Kotlin** - 100% Kotlin codebase
