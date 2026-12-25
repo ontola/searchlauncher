@@ -18,6 +18,9 @@ Füge ein Widget hinzu, indem du seinen Namen tippst, ändere die Größe durch 
 GANZ NACH DEINEM GESCHMACK
 Wische durch deine eigenen Hintergrundbilder. Die Designfarbe kann dem Hintergrund hinter der Suchleiste folgen. Monochrome Icons sind optional. Dunkelmodus, ein echter Schwarz-Modus für OLED, eine Reihe Favoriten, Sprachsuche sowie Export und Import aller Einstellungen.
 
+BILDSCHIRM PER GESTE SPERREN
+Auf Wunsch sperrt ein Doppeltippen (oder eine andere Geste auf dem Startbildschirm, die du wählst) deinen Bildschirm. So brauchst du die Ein/Aus-Taste nicht, und Fingerabdruck- und Gesichtsentsperrung funktionieren weiter. Dafür nutzt die App die Bedienungshilfen-API (Accessibility Service) von Android, nur um den Bildschirm bei dieser Geste zu sperren. Sie liest nichts auf deinem Bildschirm und sammelt keine Daten. Sie ist aus, bis du sie in den Bedienungshilfen einschaltest.
+
 Nutze es als Standard-Launcher oder als Widget auf deinem bisherigen Launcher.
 
 DATENSCHUTZ

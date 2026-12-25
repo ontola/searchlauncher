@@ -18,6 +18,9 @@ Add a widget by typing its name, resize it by dragging, and tap the wallpaper to
 MAKE IT YOURS
 Swipe through your own wallpapers. The theme colour can follow the wallpaper behind the search bar. Monochrome icons are optional. Dark mode, a true black OLED mode, a row of favourites, voice search, and export and import of everything you have set up.
 
+LOCK THE SCREEN WITH A GESTURE
+Optionally, a double tap (or another home gesture you choose) can lock your screen, so you don't need the power button and fingerprint or face unlock keep working. This uses Android's Accessibility Service API, only to lock the screen when you make that gesture. It reads nothing on your screen and collects no data. It is off until you turn it on in Accessibility settings.
+
 Use it as your default launcher, or as a widget on the launcher you already have.
 
 PRIVACY
