@@ -38,6 +38,9 @@ Adicione um widget digitando o nome, redimensione arrastando e toque no papel de
 DO SEU JEITO
 Deslize pelos seus próprios papéis de parede. A cor do tema pode seguir o papel de parede atrás da barra de busca. Ícones monocromáticos são opcionais. Modo escuro, modo preto puro para OLED, uma fileira de favoritos, busca por voz, e exportar e importar tudo o que você configurou.
 
+BLOQUEIE A TELA COM UM GESTO
+Se quiser, um toque duplo (ou outro gesto da tela inicial que você escolher) bloqueia a tela, sem precisar do botão liga/desliga, e o desbloqueio por digital ou rosto continua funcionando. Para isso o app usa a API Accessibility Service do Android, apenas para bloquear a tela quando você faz esse gesto. Ele não lê nada da sua tela e não coleta dados. Fica desligado até você ativá-lo nas configurações de acessibilidade.
+
 Use como launcher padrão ou como widget no launcher que você já tem.
 
 PRIVACIDADE

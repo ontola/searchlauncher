@@ -38,6 +38,9 @@ Ajoutez un widget en tapant son nom, redimensionnez-le en le faisant glisser, et
 À VOTRE IMAGE
 Faites défiler vos propres fonds d'écran. La couleur du thème peut suivre le fond d'écran derrière la barre de recherche. Icônes monochromes en option. Mode sombre, mode noir pur pour OLED, une rangée de favoris, recherche vocale, et export et import de tous vos réglages.
 
+VERROUILLER L'ÉCRAN PAR UN GESTE
+Si vous le souhaitez, un double appui (ou un autre geste de l'écran d'accueil de votre choix) verrouille l'écran : plus besoin du bouton marche/arrêt, et le déverrouillage par empreinte ou par visage continue de fonctionner. L'app utilise pour cela l'API Accessibility Service d'Android, uniquement pour verrouiller l'écran lorsque vous faites ce geste. Elle ne lit rien à l'écran et ne collecte aucune donnée. Elle reste désactivée tant que vous ne l'activez pas dans les paramètres d'accessibilité.
+
 Utilisez-le comme launcher par défaut, ou comme widget sur le launcher que vous avez déjà.
 
 CONFIDENTIALITÉ

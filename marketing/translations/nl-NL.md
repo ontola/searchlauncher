@@ -38,6 +38,9 @@ Voeg een widget toe door de naam te typen, pas het formaat aan door te slepen, e
 HELEMAAL VAN JOU
 Veeg door je eigen achtergronden. De themakleur kan de achtergrond achter de zoekbalk volgen. Monochrome iconen zijn optioneel. Donkere modus, een echt zwarte OLED modus, een rij favorieten, spraakzoeken, en export en import van alles wat je hebt ingesteld.
 
+SCHERM VERGRENDELEN MET EEN GEBAAR
+Als je wilt, vergrendelt een dubbeltik (of een ander gebaar op het startscherm dat je kiest) je scherm. Zo heb je de aan/uit-knop niet nodig en blijven vingerafdruk en gezichtsontgrendeling werken. Hiervoor gebruikt de app de toegankelijkheidsservice-API van Android, alleen om het scherm te vergrendelen als je dat gebaar maakt. Hij leest niets op je scherm en verzamelt geen gegevens. Hij staat uit tot je hem aanzet in de toegankelijkheidsinstellingen.
+
 Gebruik het als je standaard launcher, of als widget op de launcher die je al hebt.
 
 PRIVACY
