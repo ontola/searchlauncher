@@ -18,6 +18,9 @@ Añade un widget escribiendo su nombre, cambia su tamaño arrastrando y toca el 
 A TU MANERA
 Desliza entre tus propios fondos de pantalla. El color del tema puede seguir al fondo detrás de la barra de búsqueda. Iconos monocromos opcionales. Modo oscuro, modo negro puro para OLED, una fila de favoritos, búsqueda por voz, y exportar e importar todo lo que has configurado.
 
+BLOQUEA LA PANTALLA CON UN GESTO
+Si quieres, un doble toque (u otro gesto de la pantalla de inicio que elijas) bloquea la pantalla, así no necesitas el botón de encendido y el desbloqueo por huella o rostro sigue funcionando. Para ello la app usa la API Accessibility Service de Android, solo para bloquear la pantalla cuando haces ese gesto. No lee nada de tu pantalla ni recopila datos. Está desactivada hasta que la actives en los ajustes de accesibilidad.
+
 Úsalo como launcher predeterminado o como widget en el launcher que ya tienes.
 
 PRIVACIDAD
