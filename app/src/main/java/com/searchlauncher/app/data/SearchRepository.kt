@@ -117,6 +117,10 @@ class SearchRepository(private val context: Context) : BaseRepository() {
           doc.namespace == "calendar"
       ) {
         listOf(doc.name, doc.description.orEmpty()).joinToString(" ")
+      } else if (doc.namespace == "apps" && CustomAppNames.isRenamed(context, doc.id)) {
+        // A renamed app is found by its new name and by its own label.
+        listOfNotNull(doc.name, CustomAppNames.originalFromDescription(doc.description))
+          .joinToString(" ")
       } else {
         doc.name
       }
@@ -2034,6 +2038,27 @@ class SearchRepository(private val context: Context) : BaseRepository() {
     _allApps.combine(pausedProfiles.pausedSerials) { apps, paused ->
       PausedProfiles.filterVisible(apps, paused)
     }
+
+  /**
+   * Gives the app [app] the name [name], or its own label back when [name] is null or blank, and
+   * re-indexes that app so the name shows everywhere straight away.
+   */
+  suspend fun renameApp(app: SearchResult.App, name: String?) {
+    val original = originalAppName(app)
+    if (!CustomAppNames.set(context, app.id, name, original)) return
+    indexApps(listOf(app.packageName))
+  }
+
+  /** The app's own label, whether or not the user renamed it. */
+  fun originalAppName(app: SearchResult.App): String? =
+    if (CustomAppNames.isRenamed(context, app.id)) {
+      CustomAppNames.originalFromDescription(app.subtitle)
+    } else {
+      app.title
+    }
+
+  /** Re-indexes every app, after custom names were replaced wholesale (a backup restore). */
+  suspend fun reindexAppNames() = indexApps(null)
 
   private suspend fun updateAppsCache() {
     // Conversion is memory-only; launching one IO coroutine per app costs more than the work.

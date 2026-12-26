@@ -105,6 +105,7 @@ class SearchActivity : ComponentActivity(), KeyShortcutHost {
         // rather than appearing already parked above where the keys will land.
         riseWithKeyboard = true,
       )
+      com.searchlauncher.app.ui.components.AppRenameDialogHost()
     }
     interceptBackBeforeIme()
   }

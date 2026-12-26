@@ -65,6 +65,8 @@ class AppIndexer(private val context: Context) {
     // Keep one entry per package and profile; personal-profile IDs remain backward compatible.
     // Private Space is skipped: those apps are live-queried and must vanish from search on lock.
     val seenPackages = mutableSetOf<String>()
+    // Names the user gave apps. Unreadable storage must not cost the whole app index.
+    val customNames = runCatching { CustomAppNames.all(context) }.getOrDefault(emptyMap())
 
     for (profile in launcherApps.profiles) {
       if (PrivateSpaceProfiles.isPrivate(launcherApps, profile)) continue
@@ -107,14 +109,23 @@ class AppIndexer(private val context: Context) {
                 else -> "Application"
               }
 
+            // A renamed app shows its own label as the subtitle, which also keeps it searchable.
+            val customName = customNames[id]
+            val description =
+              when {
+                customName != null && ProfileItemIds.hasProfile(id) ->
+                  appName + CustomAppNames.WORK_SUFFIX
+                customName != null -> appName
+                ProfileItemIds.hasProfile(id) -> "Work profile · $category"
+                else -> category
+              }
             apps.add(
               AppSearchDocument(
                 namespace = "apps",
                 id = id,
-                name = appName,
+                name = customName ?: appName,
                 score = 2,
-                description =
-                  if (ProfileItemIds.hasProfile(id)) "Work profile · $category" else category,
+                description = description,
               )
             )
           } catch (e: Exception) {

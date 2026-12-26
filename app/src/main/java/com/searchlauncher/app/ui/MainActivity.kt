@@ -579,7 +579,10 @@ class MainActivity : ComponentActivity(), KeyShortcutHost, PipCapable {
             MaterialTheme.colorScheme.background
           }
 
-        Surface(modifier = Modifier.fillMaxSize(), color = backgroundColor) { MainScreen() }
+        Surface(modifier = Modifier.fillMaxSize(), color = backgroundColor) {
+          MainScreen()
+          com.searchlauncher.app.ui.components.AppRenameDialogHost()
+        }
       }
     }
     installKeyShortcutPreIme()

@@ -5,6 +5,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -60,6 +61,17 @@ fun AppActionsMenuItems(
         onCloseMenu()
       },
       leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
+    )
+  }
+
+  if (result is SearchResult.App && showAppInfo && !result.isPrivate) {
+    DropdownMenuItem(
+      text = { Text("Rename") },
+      onClick = {
+        AppRenameRequests.request(result)
+        onCloseMenu()
+      },
+      leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
     )
   }
 

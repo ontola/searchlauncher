@@ -235,4 +235,29 @@ class BackupManagerTest {
     val json = """{"version":4,"bookmarks":[{"url":"https://example.com","title":"Example"}]}"""
     assertTrue(manager().importBackup(json.byteInputStream()).isFailure)
   }
+
+  @Test
+  fun `custom app names round trip and re-index the apps`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    coEvery { search.exportBookmarks() } returns emptyList()
+    coEvery { search.reindexAppNames() } returns Unit
+    val backup = manager()
+    CustomAppNames.replaceAll(context, mapOf("com.google.android.gm" to "Mail"))
+    val output = ByteArrayOutputStream()
+    backup.exportBackup(output, false).getOrThrow()
+    assertEquals(
+      "Mail",
+      JSONObject(output.toString("UTF-8"))
+        .getJSONObject("customAppNames")
+        .getString("com.google.android.gm"),
+    )
+
+    CustomAppNames.replaceAll(context, emptyMap())
+    backup.importBackup(output.toByteArray().inputStream()).getOrThrow()
+
+    assertEquals("Mail", CustomAppNames.nameFor(context, "com.google.android.gm"))
+    coVerify(exactly = 1) { search.reindexAppNames() }
+    CustomAppNames.replaceAll(context, emptyMap())
+    Unit
+  }
 }
