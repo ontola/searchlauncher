@@ -178,7 +178,7 @@ class SearchLauncherApp : Application() {
     if (!io.sentry.Sentry.isEnabled()) {
       io.sentry.android.core.SentryAndroid.init(this) { options ->
         options.dsn =
-          "https://67a35d2b748a5257ab3c172d9ef50075@o1378995.ingest.us.sentry.io/4512259442212864"
+          "https://c8527e4e557f05fbf2d8f8e57a14952a@o4512674942418944.ingest.de.sentry.io/4512674946416720"
         options.environment = if (BuildConfig.DEBUG) "debug" else "release"
         options.isSendDefaultPii = false
         options.release = "$packageName@${BuildConfig.VERSION_NAME}+${BuildConfig.VERSION_CODE}"
