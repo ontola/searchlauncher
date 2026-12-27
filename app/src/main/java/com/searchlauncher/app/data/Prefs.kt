@@ -59,6 +59,11 @@ object Prefs {
   }
 
   /** Pinned favorites (ordered list plus a legacy unordered set). */
+  /** Names the user gave apps, keyed by app id ([ProfileItemIds.packageKey]). */
+  object CustomAppNames {
+    const val FILE = "custom_app_names"
+  }
+
   object Favorites {
     const val FILE = "favorites"
     const val IDS_ORDERED = "favorite_ids_ordered"

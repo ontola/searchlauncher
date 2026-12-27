@@ -129,6 +129,10 @@ class BackupManager(
             }
             writer.endArray()
 
+            writer.name("customAppNames").beginObject()
+            CustomAppNames.all(context).forEach { (id, name) -> writer.name(id).value(name) }
+            writer.endObject()
+
             writer.name("searchOptionFavorites")
             writer.beginArray()
             favoritesRepository.getSearchOptionIds().forEach { id ->
@@ -414,6 +418,16 @@ class BackupManager(
             favoritesCount++
           }
           favoritesRepository.replaceAll(favorites)
+        }
+
+        // Missing in backups from before app renaming: leave the current names alone then.
+        backupData.optJSONObject("customAppNames")?.let { names ->
+          val changed =
+            CustomAppNames.replaceAll(
+              context,
+              names.keys().asSequence().associateWith { names.optString(it) },
+            )
+          if (changed) searchRepository.reindexAppNames()
         }
 
         if (backupData.has("searchOptionFavorites")) {
