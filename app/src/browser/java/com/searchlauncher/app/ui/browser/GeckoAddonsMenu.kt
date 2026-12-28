@@ -71,20 +71,23 @@ internal fun GeckoAddonButtonsRow(page: GeckoPage, onClick: (AddonAction) -> Uni
   ) {
     for (button in buttons) {
       val enabled = button.action.enabled != false
-      // Not an IconButton: that clips to a circle, which cut off square icons and the badge.
-      Box(
-        modifier =
-          Modifier.size(48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(enabled = enabled, role = Role.Button) { onClick(button) }
-            .semantics { contentDescription = button.name },
-        contentAlignment = Alignment.Center,
-      ) {
-        AddonIcon(
-          button.action.icon ?: button.extension.metaData.icon,
-          28.dp,
-          Modifier.alpha(if (enabled) 1f else 0.4f),
-        )
+      // Not an IconButton: that clips to a circle, which cut off square icons.
+      // The badge sits outside the clipped ripple area, or the rounded corner cuts it off.
+      Box(Modifier.size(48.dp)) {
+        Box(
+          modifier =
+            Modifier.matchParentSize()
+              .clip(RoundedCornerShape(12.dp))
+              .clickable(enabled = enabled, role = Role.Button) { onClick(button) }
+              .semantics { contentDescription = button.name },
+          contentAlignment = Alignment.Center,
+        ) {
+          AddonIcon(
+            button.action.icon ?: button.extension.metaData.icon,
+            28.dp,
+            Modifier.alpha(if (enabled) 1f else 0.4f),
+          )
+        }
         val badge = button.action.badgeText?.takeUnless(String::isBlank)
         if (badge != null) {
           Text(
