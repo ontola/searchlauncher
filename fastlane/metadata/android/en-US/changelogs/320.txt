@@ -1,0 +1,3 @@
+Fixes a crash at launch in the F-Droid and GitHub builds since 0.1.15.
+
+Rename apps: long-press an app and pick Rename. The new name shows everywhere, and search finds the app by both names.
