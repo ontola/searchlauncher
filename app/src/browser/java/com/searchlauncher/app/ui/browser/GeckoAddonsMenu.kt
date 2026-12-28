@@ -54,8 +54,8 @@ import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.Image as GeckoImage
 
 /**
- * The add-on buttons at the top of the ⋮ menu, each with its badge (#265, mockup 2A). Shows
- * nothing when no add-on has a button.
+ * The add-on buttons at the top of the ⋮ menu, each with its badge (#265, mockup 2A). Shows nothing
+ * when no add-on has a button.
  */
 @Composable
 internal fun GeckoAddonButtonsRow(page: GeckoPage, onClick: (AddonAction) -> Unit) {
@@ -85,8 +85,8 @@ internal fun GeckoAddonButtonsRow(page: GeckoPage, onClick: (AddonAction) -> Uni
           if (badge != null) {
             Text(
               badge,
-              color = button.action.badgeTextColor?.let(::Color)
-                  ?: MaterialTheme.colorScheme.onPrimary,
+              color =
+                button.action.badgeTextColor?.let(::Color) ?: MaterialTheme.colorScheme.onPrimary,
               fontSize = 9.sp,
               lineHeight = 10.sp,
               maxLines = 1,
@@ -118,10 +118,12 @@ private fun AddonIcon(image: GeckoImage?, size: Dp, modifier: Modifier = Modifie
         image?.let { source ->
           suspendCancellableCoroutine { continuation ->
             runCatching {
-                source.getBitmap(px).accept(
-                  { continuation.resume(it?.asImageBitmap()) },
-                  { continuation.resume(null) },
-                )
+                source
+                  .getBitmap(px)
+                  .accept(
+                    { continuation.resume(it?.asImageBitmap()) },
+                    { continuation.resume(null) },
+                  )
               }
               .onFailure { continuation.resume(null) }
           }
@@ -162,9 +164,7 @@ internal fun GeckoAddonPopupSheet(activity: Activity) {
             Icon(Icons.Default.Settings, "${extension.metaData.name ?: "Add-on"} settings")
           }
         }
-        IconButton(onClick = GeckoAddonActions::closePopup) {
-          Icon(Icons.Default.Close, "Close")
-        }
+        IconButton(onClick = GeckoAddonActions::closePopup) { Icon(Icons.Default.Close, "Close") }
       }
       HorizontalDivider()
       Surface(Modifier.fillMaxWidth().weight(1f), color = Color.White) {

@@ -93,9 +93,8 @@ internal object GeckoAddons {
       .list()
       .accept(
         { list ->
-          for (extension in list.orEmpty())
-            if (!extension.isBuiltIn && extension.metaData.enabled)
-              GeckoAddonActions.register(app, extension)
+          for (extension in list.orEmpty()) if (!extension.isBuiltIn && extension.metaData.enabled)
+            GeckoAddonActions.register(app, extension)
         },
         { Log.w(TAG, "Could not list add-ons for their buttons", it) },
       )

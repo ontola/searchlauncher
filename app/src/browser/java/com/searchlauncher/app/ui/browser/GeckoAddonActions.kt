@@ -52,7 +52,9 @@ internal object GeckoAddonActions {
   private val defaults = mutableStateMapOf<String, AddonAction>()
   private val extensions = mutableMapOf<String, WebExtension>()
   private val pages =
-    mutableListOf<Pair<WeakReference<GeckoSession>, SnapshotStateMap<String, WebExtension.Action>>>()
+    mutableListOf<
+      Pair<WeakReference<GeckoSession>, SnapshotStateMap<String, WebExtension.Action>>
+    >()
 
   var popup by mutableStateOf<AddonPopup?>(null)
     private set
@@ -91,7 +93,9 @@ internal object GeckoAddonActions {
 
   /** A page that closes; a window that took the same session over keeps its own entry. */
   fun detach(session: GeckoSession, overrides: Map<String, WebExtension.Action>) {
-    pages.removeAll { (known, map) -> known.get() == null || (known.get() === session && map === overrides) }
+    pages.removeAll { (known, map) ->
+      known.get() == null || (known.get() === session && map === overrides)
+    }
   }
 
   private fun listen(
@@ -179,7 +183,8 @@ internal object GeckoAddonActions {
       session: GeckoSession?,
       action: WebExtension.Action,
     ) {
-      if (extension.id in extensions) defaults[key(extension, false)] = AddonAction(extension, action, false)
+      if (extension.id in extensions)
+        defaults[key(extension, false)] = AddonAction(extension, action, false)
     }
 
     override fun onPageAction(
@@ -187,7 +192,8 @@ internal object GeckoAddonActions {
       session: GeckoSession?,
       action: WebExtension.Action,
     ) {
-      if (extension.id in extensions) defaults[key(extension, true)] = AddonAction(extension, action, true)
+      if (extension.id in extensions)
+        defaults[key(extension, true)] = AddonAction(extension, action, true)
     }
 
     override fun onTogglePopup(

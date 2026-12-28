@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.searchlauncher.app.SearchLauncherApp
@@ -62,14 +63,15 @@ internal class GeckoPage(
   private val appearance = GeckoAppearance(activity, tab, session)
 
   /** This tab's own add-on button states, such as uBlock's blocked count (#265). */
-  val addonActions =
+  val addonActions: SnapshotStateMap<String, org.mozilla.geckoview.WebExtension.Action> =
     mutableStateMapOf<String, org.mozilla.geckoview.WebExtension.Action>().apply {
-      predecessor?.addonActions?.let(::putAll)
+      predecessor?.addonActions?.let { putAll(it) }
     }
 
   init {
     if (!privateMode) GeckoAddonActions.attach(session, addonActions)
   }
+
   var view: GeckoView? = null
   var awaitingPaint: Boolean by mutableStateOf(predecessor?.awaitingPaint ?: true)
     private set
