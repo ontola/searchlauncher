@@ -3,6 +3,7 @@ package com.searchlauncher.app.ui.browser
 import android.app.Activity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,43 +66,44 @@ internal fun GeckoAddonButtonsRow(page: GeckoPage, onClick: (AddonAction) -> Uni
     modifier =
       Modifier.fillMaxWidth()
         .horizontalScroll(rememberScrollState())
-        .padding(horizontal = 12.dp, vertical = 6.dp),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
+        .padding(horizontal = 8.dp, vertical = 4.dp),
+    horizontalArrangement = Arrangement.spacedBy(4.dp),
   ) {
     for (button in buttons) {
       val enabled = button.action.enabled != false
-      IconButton(
-        onClick = { onClick(button) },
-        enabled = enabled,
-        modifier = Modifier.size(44.dp).semantics { contentDescription = button.name },
+      // Not an IconButton: that clips to a circle, which cut off square icons and the badge.
+      Box(
+        modifier =
+          Modifier.size(48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, role = Role.Button) { onClick(button) }
+            .semantics { contentDescription = button.name },
+        contentAlignment = Alignment.Center,
       ) {
-        Box {
-          AddonIcon(
-            button.action.icon ?: button.extension.metaData.icon,
-            24.dp,
-            Modifier.alpha(if (enabled) 1f else 0.4f),
+        AddonIcon(
+          button.action.icon ?: button.extension.metaData.icon,
+          28.dp,
+          Modifier.alpha(if (enabled) 1f else 0.4f),
+        )
+        val badge = button.action.badgeText?.takeUnless(String::isBlank)
+        if (badge != null) {
+          Text(
+            badge,
+            color =
+              button.action.badgeTextColor?.let(::Color) ?: MaterialTheme.colorScheme.onPrimary,
+            fontSize = 9.sp,
+            lineHeight = 10.sp,
+            maxLines = 1,
+            modifier =
+              Modifier.align(Alignment.TopEnd)
+                .widthIn(max = 30.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(
+                  button.action.badgeBackgroundColor?.let(::Color)
+                    ?: MaterialTheme.colorScheme.primary
+                )
+                .padding(horizontal = 3.dp, vertical = 1.dp),
           )
-          val badge = button.action.badgeText?.takeUnless(String::isBlank)
-          if (badge != null) {
-            Text(
-              badge,
-              color =
-                button.action.badgeTextColor?.let(::Color) ?: MaterialTheme.colorScheme.onPrimary,
-              fontSize = 9.sp,
-              lineHeight = 10.sp,
-              maxLines = 1,
-              modifier =
-                Modifier.align(Alignment.TopEnd)
-                  .offset(x = 10.dp, y = (-8).dp)
-                  .widthIn(max = 32.dp)
-                  .clip(RoundedCornerShape(6.dp))
-                  .background(
-                    button.action.badgeBackgroundColor?.let(::Color)
-                      ?: MaterialTheme.colorScheme.primary
-                  )
-                  .padding(horizontal = 3.dp, vertical = 1.dp),
-            )
-          }
         }
       }
     }
