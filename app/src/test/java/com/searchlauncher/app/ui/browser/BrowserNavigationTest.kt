@@ -11,6 +11,12 @@ class BrowserNavigationTest {
   }
 
   @Test
+  fun keepsAddonPages() {
+    val options = "moz-extension://0b3c1f2e-7d1a-4f0a-9c55-2f6d8a1b9e10/dashboard.html"
+    assertEquals(options, browserDestination(options))
+  }
+
+  @Test
   fun keepsHttpUrls() {
     assertEquals("https://example.com/page", browserDestination("https://example.com/page"))
     assertEquals("http://example.com", browserDestination("http://example.com"))
