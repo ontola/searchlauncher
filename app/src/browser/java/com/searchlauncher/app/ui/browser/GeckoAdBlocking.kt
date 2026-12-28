@@ -2,6 +2,7 @@ package com.searchlauncher.app.ui.browser
 
 import android.app.Application
 import android.content.Context
+import android.content.SharedPreferences
 import android.util.Log
 import com.searchlauncher.app.ui.PreferencesKeys
 import com.searchlauncher.app.ui.dataStore
@@ -21,6 +22,16 @@ internal object GeckoAdBlocking {
   private var installation: Deferred<Unit>? = null
   private var enabled = true
 
+  /** The extension's open port, through which it learns that its remembered answers are stale. */
+  private val ports = mutableSetOf<WebExtension.Port>()
+  private var siteSettingsListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
+
+  /** Tells the extension to forget its answers, after the list or a setting changed. */
+  private fun invalidate() {
+    val reset = JSONObject().put("reset", true)
+    for (port in ports.toList()) runCatching { port.postMessage(reset) }
+  }
+
   fun prepare(context: Context, ready: () -> Unit) {
     val app = context.applicationContext
     val pending =
@@ -34,12 +45,26 @@ internal object GeckoAdBlocking {
             // starting its page, and was reported as not responding.
             scope.launch {
               app.dataStore.data.collect {
-                enabled = it[PreferencesKeys.AD_BLOCK_ENABLED] ?: true
+                val now = it[PreferencesKeys.AD_BLOCK_ENABLED] ?: true
+                if (now != enabled) {
+                  enabled = now
+                  invalidate()
+                }
                 if (enabled) AdBlocker.ensureLoaded(app)
               }
             }
+            scope.launch { AdBlocker.listVersion.collect { invalidate() } }
             val privateMode = Application.getProcessName().endsWith(":incognito")
             val settings = BrowserSiteSettingsStore(app, privateMode)
+            if (!privateMode) {
+              // Held here: SharedPreferences keeps its listeners only weakly.
+              val listener =
+                SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> invalidate() }
+              siteSettingsListener = listener
+              app
+                .getSharedPreferences("browser_site_settings", Context.MODE_PRIVATE)
+                .registerOnSharedPreferenceChangeListener(listener)
+            }
             val controller = GeckoEnvironment.runtime(app).webExtensionController
             val extension =
               controller
@@ -66,6 +91,19 @@ internal object GeckoAdBlocking {
                       settings.load(message.optString("pageUrl")).adBlockEnabled &&
                       AdBlocker.shouldBlock(message.optString("url"))
                   return GeckoResult.fromValue(blocked as Any)
+                }
+
+                override fun onConnect(port: WebExtension.Port) {
+                  // Only the background script connects; content scripts have no such permission.
+                  if (port.sender.session != null) return port.disconnect()
+                  ports += port
+                  port.setDelegate(
+                    object : WebExtension.PortDelegate {
+                      override fun onDisconnect(port: WebExtension.Port) {
+                        ports -= port
+                      }
+                    }
+                  )
                 }
               },
               "ad_blocking",

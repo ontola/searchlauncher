@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
+import android.util.Log
 import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -198,6 +199,8 @@ internal class GeckoPage(
           error = null
           failedUrl = null
           progress = 0
+          pageStartedAt = SystemClock.elapsedRealtime()
+          pagePainted = false
         }
 
         override fun onProgressChange(session: GeckoSession, value: Int) {
@@ -206,6 +209,8 @@ internal class GeckoPage(
 
         override fun onPageStop(session: GeckoSession, success: Boolean) {
           loading = false
+          logTiming(if (success) "page stop" else "page failed")
+          pageStartedAt = 0L
           if (success) {
             recordHistory()
             schedulePreview()
@@ -218,7 +223,7 @@ internal class GeckoPage(
         ) {
           if (!(awaitingInitialLocation && sessionState.currentUrl() == "about:blank")) {
             state = sessionState
-            if (sessionState.currentUrl() == tab.url) persist()
+            if (sessionState.currentUrl() == tab.url) persistSoon()
           }
         }
       }
@@ -274,6 +279,8 @@ internal class GeckoPage(
             return
           }
           painted("first_contentful_paint")
+          if (!pagePainted) logTiming("first paint")
+          pagePainted = true
           if (tab.url != "about:blank") hasRenderedDocument = true
           schedulePreview()
         }
@@ -851,14 +858,59 @@ internal class GeckoPage(
   }
 
   private fun preparePage(ready: () -> Unit) {
+    val startedAt = SystemClock.elapsedRealtime()
     activity.lifecycleScope.launch {
       GeckoEnvironment.prepareAppearance(activity)
+      val appearanceAt = SystemClock.elapsedRealtime()
+      if (!session.isOpen || closed) return@launch
+      // Both extensions install side by side: on a cold start each can take a while, and the
+      // page used to wait for the one and then for the other.
+      var adBlockingMs = -1L
+      var metadataMs = -1L
+      fun proceed() {
+        if (adBlockingMs < 0 || metadataMs < 0 || !session.isOpen || closed) return
+        Log.i(
+          TIMING_TAG,
+          "prepared in ${SystemClock.elapsedRealtime() - startedAt} ms (appearance " +
+            "${appearanceAt - startedAt}, ad filtering $adBlockingMs, metadata $metadataMs)",
+        )
+        ready()
+      }
       GeckoAdBlocking.prepare(activity) {
-        if (session.isOpen && !closed) {
-          GeckoEnvironment.attachMetadata(activity, session, favicons, appearance, ready)
-        }
+        adBlockingMs = SystemClock.elapsedRealtime() - appearanceAt
+        proceed()
+      }
+      GeckoEnvironment.attachMetadata(activity, session, favicons, appearance) {
+        metadataMs = SystemClock.elapsedRealtime() - appearanceAt
+        proceed()
       }
     }
+  }
+
+  private var pageStartedAt = 0L
+  private var pagePainted = false
+
+  /** Load times in logcat (tag GeckoTiming), to compare sites and builds on a real phone. */
+  private fun logTiming(event: String) {
+    if (pageStartedAt == 0L) return
+    Log.i(
+      TIMING_TAG,
+      "$event after ${SystemClock.elapsedRealtime() - pageStartedAt} ms: ${Uri.parse(tab.url).host}",
+    )
+  }
+
+  private val persistHandler = android.os.Handler(android.os.Looper.getMainLooper())
+  private val persistNow = Runnable { persist() }
+
+  /**
+   * Gecko reports a new session state on every scroll and form change. Serialising the whole
+   * history and rewriting the tab file each time cost main-thread time during page loads, so
+   * changes are written at most once every [PERSIST_DELAY_MS]. Leaving the browser still writes at
+   * once (see [persist]'s other callers).
+   */
+  private fun persistSoon() {
+    persistHandler.removeCallbacks(persistNow)
+    persistHandler.postDelayed(persistNow, PERSIST_DELAY_MS)
   }
 
   private fun loadInitialPage() {
@@ -1000,6 +1052,7 @@ internal class GeckoPage(
   }
 
   fun persist() {
+    persistHandler.removeCallbacks(persistNow)
     if (privateMode) return
     saved
       .edit()
@@ -1009,6 +1062,7 @@ internal class GeckoPage(
   }
 
   fun close() {
+    persistHandler.removeCallbacks(persistNow)
     watchComposites(false)
     closed = true
     recoveryJob?.cancel()
@@ -1063,6 +1117,8 @@ internal class GeckoPage(
   }
 
   companion object {
+    private const val TIMING_TAG = "GeckoTiming"
+    private const val PERSIST_DELAY_MS = 1_000L
     /** Least time between two [checkPixels] runs started by composites or touches. */
     private const val PIXEL_CHECK_INTERVAL_MS = 700L
     /** How long a page must have been on screen before a paint reset leaves the cover down. */
