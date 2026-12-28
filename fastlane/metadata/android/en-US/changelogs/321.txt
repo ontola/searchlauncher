@@ -1,0 +1,7 @@
+Add-on buttons in the browser menu, with their popups and settings pages.
+
+Pages load faster with ad blocking on.
+
+With the number row on, the symbol page no longer repeats the digits.
+
+Crash reports now stay in the EU.
