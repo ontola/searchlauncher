@@ -12,6 +12,7 @@ import java.net.URI
 import java.net.URL
 import java.util.Arrays
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 
 /**
@@ -35,7 +36,15 @@ internal object AdBlocker {
   private const val REFRESH_INTERVAL_MS = 7L * 24 * 60 * 60 * 1000
   private const val MAX_DOWNLOAD_BYTES = 32L * 1024 * 1024
 
-  @Volatile private var domainHashes: LongArray? = null
+  @Volatile
+  private var domainHashes: LongArray? = null
+    set(value) {
+      field = value
+      listVersion.value++
+    }
+
+  /** Changes whenever another list is loaded, so remembered answers can be dropped. */
+  val listVersion = MutableStateFlow(0)
   @Volatile private var loadAttempted = false
 
   val domainCount: Int

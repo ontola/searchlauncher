@@ -70,7 +70,8 @@ internal object GeckoEnvironment {
               // R8 strips the SnakeYAML parser it needs, so that crashed every page open.
               .configFilePath("")
               .remoteDebuggingEnabled(false)
-              .consoleOutput(true)
+              // Copying every page's console to logcat costs time on chatty pages: debug only.
+              .consoleOutput(com.searchlauncher.app.BuildConfig.DEBUG)
               // Without a crash handler a dead GPU or content process left no trace anywhere.
               .crashHandler(GeckoCrashService::class.java)
               .build(),
