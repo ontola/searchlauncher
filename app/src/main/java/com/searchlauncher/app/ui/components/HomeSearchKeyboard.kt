@@ -385,7 +385,10 @@ fun HomeSearchKeyboard(
           }
           val rows =
             if (!symbols) listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
-            else if (!extraSymbols) listOf("1234567890", "@#€%&-+()", "*\"':;!?/")
+            // The number row already shows the digits, so the symbol page's digit row would
+            // repeat them; it gets the symbols the letters hint at with the number row on.
+            else if (!extraSymbols)
+              listOf(if (numberRow) "^~|[]<>{}=" else "1234567890", "@#€%&-+()", "*\"':;!?/")
             else listOf("~`|•√π÷×§∆", "£¢$^°={}\\", "_[]<>:,.")
           rows.forEachIndexed { index, letters ->
             Row(
