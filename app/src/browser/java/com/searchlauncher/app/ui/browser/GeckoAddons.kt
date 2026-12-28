@@ -23,8 +23,8 @@ import org.mozilla.geckoview.WebExtensionController
  * Gecko keeps installed add-ons in the profile and starts them with the runtime, which is only
  * created on first browser use, so add-ons never slow down the launcher itself. This object adds
  * the parts Gecko leaves to the app: the install and update permission prompts, catching add-on
- * downloads on AMO, and a daily update check. Popups, toolbar buttons and options pages are
- * phase 2.
+ * downloads on AMO, and a daily update check. Buttons, popups and options pages are in
+ * [GeckoAddonActions].
  */
 internal object GeckoAddons {
   private const val TAG = "GeckoAddons"
@@ -50,6 +50,10 @@ internal object GeckoAddons {
     if (foreground?.get() === activity) foreground = null
   }
 
+  /** The browser window on screen, if it can still show something. */
+  fun foregroundActivity(): Activity? =
+    foreground?.get()?.takeUnless { it.isFinishing || it.isDestroyed }
+
   /** Called once when the runtime is created. */
   fun prepare(context: Context, runtime: GeckoRuntime) {
     val app = context.applicationContext
@@ -57,13 +61,25 @@ internal object GeckoAddons {
     controller.promptDelegate = Prompts
     controller.setAddonManagerDelegate(
       object : WebExtensionController.AddonManagerDelegate {
-        override fun onInstalled(extension: WebExtension) = changed()
+        override fun onInstalled(extension: WebExtension) {
+          if (extension.metaData.enabled) GeckoAddonActions.register(app, extension)
+          changed()
+        }
 
-        override fun onUninstalled(extension: WebExtension) = changed()
+        override fun onUninstalled(extension: WebExtension) {
+          GeckoAddonActions.unregister(extension)
+          changed()
+        }
 
-        override fun onEnabled(extension: WebExtension) = changed()
+        override fun onEnabled(extension: WebExtension) {
+          GeckoAddonActions.register(app, extension)
+          changed()
+        }
 
-        override fun onDisabled(extension: WebExtension) = changed()
+        override fun onDisabled(extension: WebExtension) {
+          GeckoAddonActions.unregister(extension)
+          changed()
+        }
 
         override fun onInstallationFailed(
           extension: WebExtension?,
@@ -73,6 +89,16 @@ internal object GeckoAddons {
         }
       }
     )
+    controller
+      .list()
+      .accept(
+        { list ->
+          for (extension in list.orEmpty())
+            if (!extension.isBuiltIn && extension.metaData.enabled)
+              GeckoAddonActions.register(app, extension)
+        },
+        { Log.w(TAG, "Could not list add-ons for their buttons", it) },
+      )
     checkForUpdates(app, controller)
   }
 

@@ -200,7 +200,11 @@ internal object BrowserEngine {
       val observer = LifecycleEventObserver { _, event ->
         when (event) {
           Lifecycle.Event.ON_START -> page.setVisible(true)
-          Lifecycle.Event.ON_RESUME -> page.recoverIfNeeded()
+          Lifecycle.Event.ON_RESUME -> {
+            page.recoverIfNeeded()
+            // Add-on popups and prompts go to the window in front.
+            if (!privateMode) GeckoAddons.attach(activity)
+          }
           Lifecycle.Event.ON_PAUSE -> {
             page.persist()
             page.capture()
@@ -505,6 +509,10 @@ internal object BrowserEngine {
                       menu = false
                       action()
                     }
+                    if (!privateMode)
+                      GeckoAddonButtonsRow(page) { button ->
+                        run { GeckoAddonActions.click(activity, button) }
+                      }
                     val manifest = page.webAppManifest
                     val installed = manifest?.let { InstalledWebApps.get(activity, it.id) }
                     if (!privateMode && manifest != null) {
@@ -828,6 +836,7 @@ internal object BrowserEngine {
         }
       }
       if (showPageReport) PageReportSheet(page, privateMode, onDismiss = { showPageReport = false })
+      if (!privateMode) GeckoAddonPopupSheet(activity)
       if (showInfo)
         AlertDialog(
           onDismissRequest = { showInfo = false },

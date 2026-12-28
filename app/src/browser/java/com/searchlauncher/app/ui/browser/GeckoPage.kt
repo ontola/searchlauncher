@@ -8,6 +8,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
@@ -59,6 +60,16 @@ internal class GeckoPage(
       )
   private val favicons = if (privateMode) null else GeckoFavicons(activity, tab, session)
   private val appearance = GeckoAppearance(activity, tab, session)
+
+  /** This tab's own add-on button states, such as uBlock's blocked count (#265). */
+  val addonActions =
+    mutableStateMapOf<String, org.mozilla.geckoview.WebExtension.Action>().apply {
+      predecessor?.addonActions?.let(::putAll)
+    }
+
+  init {
+    if (!privateMode) GeckoAddonActions.attach(session, addonActions)
+  }
   var view: GeckoView? = null
   var awaitingPaint: Boolean by mutableStateOf(predecessor?.awaitingPaint ?: true)
     private set
@@ -392,7 +403,9 @@ internal class GeckoPage(
             }
             return null
           }
-          if (uri.scheme in listOf("about", "data", "blob", "resource")) return null
+          // moz-extension: add-on pages, such as settings pages opened from an add-on (#265).
+          if (uri.scheme in listOf("about", "data", "blob", "resource", "moz-extension"))
+            return null
           if (uri.scheme in listOf("file", "content", "javascript")) return GeckoResult.deny()
           val answer = GeckoResult<AllowOrDeny>()
           if (!hasRenderedDocument) leavingForApp = true
@@ -799,7 +812,12 @@ internal class GeckoPage(
       if (visible) BrowserCrashGuard.shown(activity, tab.id)
       else BrowserCrashGuard.hidden(activity, tab.id)
     }
-    if (session.isOpen) session.setActive(visible)
+    if (session.isOpen) {
+      session.setActive(visible)
+      // Add-on popups act on "the active tab", which Gecko only knows when told.
+      if (!privateMode)
+        GeckoEnvironment.runtime(activity).webExtensionController.setTabActive(session, visible)
+    }
   }
 
   /** A killed/crashed Gecko session is closed: loadUri alone just queues forever. */
@@ -1069,6 +1087,7 @@ internal class GeckoPage(
     scrollCapture?.cancel()
     favicons?.close()
     GeckoEnvironment.releaseRecent(session)
+    GeckoAddonActions.detach(session, addonActions)
     session.close()
   }
 

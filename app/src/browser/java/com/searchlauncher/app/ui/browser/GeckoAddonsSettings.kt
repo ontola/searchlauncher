@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -72,7 +73,7 @@ internal fun GeckoAddonsSettings() {
           list.isEmpty() ->
             Text(
               "No add-ons yet. Tap Find add-ons, pick one and tap Add to Firefox. Add-ons " +
-                "that change pages work; buttons and settings pages of add-ons come later."
+                "that have a button show it at the top of the browser's menu."
             )
           else ->
             for (addon in list) {
@@ -141,6 +142,12 @@ private fun AddonRow(addon: WebExtension, onToggle: (Boolean) -> Unit, onRemove:
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
+    }
+    if (meta.enabled && meta.optionsPageUrl != null) {
+      val context = LocalContext.current
+      IconButton(onClick = { GeckoAddonActions.openOptions(context, addon) }) {
+        Icon(Icons.Default.Settings, contentDescription = "${meta.name ?: "Add-on"} settings")
+      }
     }
     Switch(checked = meta.enabled, onCheckedChange = onToggle)
     IconButton(onClick = onRemove) {
