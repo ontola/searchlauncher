@@ -539,7 +539,7 @@ internal object ResumableDownloads {
 
   private fun watchNetwork(application: Application) {
     val connectivity = application.getSystemService(ConnectivityManager::class.java) ?: return
-    online.value = connectivity.activeNetwork != null
+    online.value = connectivity.isOnline()
     runCatching {
       connectivity.registerDefaultNetworkCallback(
         object : ConnectivityManager.NetworkCallback() {
@@ -552,7 +552,7 @@ internal object ResumableDownloads {
 
           override fun onLost(network: Network) {
             scope.launch {
-              online.value = connectivity.activeNetwork != null
+              online.value = connectivity.isOnline()
               // A read on a vanished network can hang until its timeout; fail it now instead.
               if (!online.value)
                 responses.values.toList().forEach {
@@ -564,6 +564,18 @@ internal object ResumableDownloads {
       )
     }
   }
+
+  /**
+   * Whether there is a network. Some ROMs refuse this with a SecurityException even when the
+   * permission is declared; then assume online, so downloads still try rather than wait forever,
+   * and the launcher never fails to start over it (#262).
+   */
+  private fun ConnectivityManager.isOnline(): Boolean =
+    try {
+      activeNetwork != null
+    } catch (_: SecurityException) {
+      true
+    }
 
   /** A fresh partial-file location next to page exports, one folder per download. */
   fun partialPath(context: Context, key: String, name: String): String {
