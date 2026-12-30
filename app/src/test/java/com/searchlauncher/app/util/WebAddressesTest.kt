@@ -51,13 +51,30 @@ class WebAddressesTest {
 
   @Test
   fun recognizesLocalAndIpHosts() {
-    assertEquals("https://localhost", webAddressUrl("localhost"))
-    assertEquals("https://LocalHost:3000/app", webAddressUrl("LocalHost:3000/app"))
-    assertEquals("https://192.168.1.1", webAddressUrl("192.168.1.1"))
-    assertEquals("https://10.0.0.1:8080/status", webAddressUrl("10.0.0.1:8080/status"))
-    assertEquals("https://[::1]", webAddressUrl("[::1]"))
-    assertEquals("https://printer.local", webAddressUrl("printer.local"))
-    assertEquals("https://my_server.internal", webAddressUrl("my_server.internal"))
+    assertEquals("http://localhost", webAddressUrl("localhost"))
+    assertEquals("http://LocalHost:3000/app", webAddressUrl("LocalHost:3000/app"))
+    assertEquals("http://192.168.1.1", webAddressUrl("192.168.1.1"))
+    assertEquals("http://10.0.0.1:8080/status", webAddressUrl("10.0.0.1:8080/status"))
+    assertEquals("http://[::1]", webAddressUrl("[::1]"))
+    assertEquals("http://printer.local", webAddressUrl("printer.local"))
+    assertEquals("http://my_server.internal", webAddressUrl("my_server.internal"))
+    assertEquals("http://mancave.local/", webAddressUrl("mancave.local/"))
+    assertEquals("http://nas.home.arpa:5000", webAddressUrl("nas.home.arpa:5000"))
+    assertEquals("http://172.20.0.5", webAddressUrl("172.20.0.5"))
+    assertEquals("http://100.101.102.103", webAddressUrl("100.101.102.103"))
+    assertEquals("http://[fe80::1]:8080", webAddressUrl("[fe80::1]:8080"))
+  }
+
+  @Test
+  fun publicHostsWithoutSchemeStayHttps() {
+    assertEquals("https://8.8.8.8", webAddressUrl("8.8.8.8"))
+    assertEquals("https://172.32.0.1", webAddressUrl("172.32.0.1"))
+    assertEquals("https://[2001:db8::1]", webAddressUrl("[2001:db8::1]"))
+    assertEquals("https://localbank.com", webAddressUrl("localbank.com"))
+    assertEquals("https://mylocal.nl", webAddressUrl("mylocal.nl"))
+    // An explicit scheme is always kept.
+    assertEquals("https://mancave.local", webAddressUrl("https://mancave.local"))
+    assertEquals("http://example.com", webAddressUrl("http://example.com"))
   }
 
   @Test
