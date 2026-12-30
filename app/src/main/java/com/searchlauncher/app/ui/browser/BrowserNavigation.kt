@@ -50,8 +50,6 @@ internal fun browserDestination(input: String): String {
   if (input.trim().equals("about:blank", ignoreCase = true)) return "about:blank"
   // An add-on's own page, such as its settings, opened from the add-ons list (#265).
   if (input.trim().startsWith("moz-extension://", ignoreCase = true)) return input.trim()
-  // An add-on's own page, such as its settings, opened from the add-ons list (#265).
-  if (input.trim().startsWith("moz-extension://", ignoreCase = true)) return input.trim()
   webAddressUrl(input)?.let {
     return it
   }

@@ -20,7 +20,46 @@ internal fun webAddressUrl(input: String): String? {
   // `ftp://…` already names a scheme. Prefixing https:// would make a nonsense address.
   if ("://" in trimmed) return null
   if (!isHttpRequestTarget(trimmed, explicitScheme = false)) return null
-  return "https://$trimmed"
+  // Routers, printers, NAS boxes and dev servers on the home network almost never have a
+  // certificate a browser accepts, so https:// on them fails outright. Public names keep https.
+  return if (isLocalNetworkHost(hostOf(trimmed))) "http://$trimmed" else "https://$trimmed"
+}
+
+/** The host part of `host[:port][/path]`, without IPv6 brackets. */
+private fun hostOf(value: String): String {
+  val authorityEnd = value.indexOfFirst { it == '/' || it == '?' || it == '#' }
+  val authority = if (authorityEnd < 0) value else value.substring(0, authorityEnd)
+  if (authority.startsWith('[')) return authority.substring(1, authority.indexOf(']'))
+  return authority.substringBefore(':').removeSuffix(".")
+}
+
+/** Suffixes that only ever name machines on a home or office network, never public sites. */
+private val LOCAL_SUFFIXES =
+  listOf(".local", ".lan", ".home", ".internal", ".home.arpa", ".localhost", ".intranet", ".corp")
+
+/**
+ * `localhost`, an mDNS or home-network name (`mancave.local`, `nas.lan`), or a loopback, private,
+ * link-local or CGNAT (Tailscale) address.
+ */
+internal fun isLocalNetworkHost(host: String): Boolean {
+  val name = host.lowercase()
+  if (name == "localhost" || LOCAL_SUFFIXES.any { name.endsWith(it) }) return true
+  if (isIpv4(name)) {
+    val (a, b) = name.split('.').take(2).map { it.toInt() }
+    return a == 10 ||
+      a == 127 ||
+      (a == 172 && b in 16..31) ||
+      (a == 192 && b == 168) ||
+      (a == 169 && b == 254) ||
+      (a == 100 && b in 64..127)
+  }
+  if (':' in name) {
+    return name == "::1" ||
+      name.startsWith("fe80:") ||
+      name.startsWith("fc") ||
+      name.startsWith("fd")
+  }
+  return false
 }
 
 /**

@@ -29,8 +29,8 @@ class BrowserNavigationTest {
       "https://ontola.staging.atomicserver.eu",
       browserDestination("ontola.staging.atomicserver.eu"),
     )
-    assertEquals("https://localhost:8080", browserDestination("localhost:8080"))
-    assertEquals("https://192.168.0.1", browserDestination("192.168.0.1"))
+    assertEquals("http://localhost:8080", browserDestination("localhost:8080"))
+    assertEquals("http://192.168.0.1", browserDestination("192.168.0.1"))
   }
 
   @Test
