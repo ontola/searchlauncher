@@ -148,6 +148,23 @@ internal object BrowserEngine {
     }
     var menu by remember { mutableStateOf(false) }
     var overview by remember { mutableStateOf(false) }
+    // Set once a card has grown to full size and the other tab's window was asked for. The overview
+    // stays up until that window covers this one: taking it down at once showed this tab's page
+    // again for a moment, the flash between tabs.
+    var overviewHandedOver by remember { mutableStateOf(false) }
+    LaunchedEffect(overviewHandedOver) {
+      if (overviewHandedOver) {
+        // Only if the other window never came, so the overview cannot stay stuck over this tab.
+        kotlinx.coroutines.delay(OVERVIEW_HANDOVER_TIMEOUT_MS)
+        overview = false
+        overviewHandedOver = false
+      }
+    }
+    // Where the page is drawn, so a card from the overview grows into exactly that rect.
+    var rootCoordinates by remember {
+      mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null)
+    }
+    var pageBounds by remember { mutableStateOf(Rect.Zero) }
     var find by remember { mutableStateOf(false) }
     var findText by remember { mutableStateOf("") }
     var showInfo by remember { mutableStateOf(false) }
@@ -199,7 +216,14 @@ internal object BrowserEngine {
       page.session.permissionDelegate = prompts.permissions
       val observer = LifecycleEventObserver { _, event ->
         when (event) {
-          Lifecycle.Event.ON_START -> page.setVisible(true)
+          Lifecycle.Event.ON_START -> {
+            // Back on screen after a tab picked in the overview: show this tab, not the strip.
+            if (overviewHandedOver) {
+              overview = false
+              overviewHandedOver = false
+            }
+            page.setVisible(true)
+          }
           Lifecycle.Event.ON_RESUME -> {
             page.recoverIfNeeded()
             // Add-on popups and prompts go to the window in front.
@@ -281,20 +305,22 @@ internal object BrowserEngine {
       }
     }
     BoxWithConstraints(
-      Modifier.fillMaxSize().drawBehind {
-        // Transparent SrcOver is a no-op and can retain old pixels as the page moves away.
-        // Replace the root pixels, revealing wallpaper only during a home swipe. Read the
-        // state here so clearing and the translated page update in the same draw.
-        drawRect(
-          if (revealingHome) Color.Transparent else frameColor,
-          blendMode = androidx.compose.ui.graphics.BlendMode.Src,
-        )
-      }
+      Modifier.fillMaxSize()
+        .onGloballyPositioned { rootCoordinates = it }
+        .drawBehind {
+          // Transparent SrcOver is a no-op and can retain old pixels as the page moves away.
+          // Replace the root pixels, revealing wallpaper only during a home swipe. Read the
+          // state here so clearing and the translated page update in the same draw.
+          drawRect(
+            if (revealingHome) Color.Transparent else frameColor,
+            blendMode = androidx.compose.ui.graphics.BlendMode.Src,
+          )
+        }
     ) {
       val screenWidth = maxWidth
       val screenHeight = maxHeight
       swipe.widthPx = with(density) { screenWidth.roundToPx() }
-      GeckoSwipeDestination(swipe, frameColor)
+      GeckoSwipeDestination(swipe, frameColor, chromeSize.height)
       Column(
         Modifier.fillMaxSize()
           .graphicsLayer { translationX = swipe.offset }
@@ -308,7 +334,16 @@ internal object BrowserEngine {
           // a resize per frame inside a draw pass has hung the window (ANR on Xiaomi).
           .windowInsetsPadding(imeInsets)
       ) {
-        Box(Modifier.weight(1f).fillMaxWidth().background(Color(tab.pageBackgroundArgb))) {
+        Box(
+          Modifier.weight(1f)
+            .fillMaxWidth()
+            .background(Color(tab.pageBackgroundArgb))
+            .onGloballyPositioned { coordinates ->
+              rootCoordinates
+                ?.takeIf { it.isAttached && coordinates.isAttached }
+                ?.let { pageBounds = it.localBoundingBoxOf(coordinates, clipBounds = false) }
+            }
+        ) {
           AndroidView(
             factory = { context ->
               GeckoView(context).also {
@@ -788,15 +823,26 @@ internal object BrowserEngine {
             scrimColor = frameColor,
             contentColor = frameContentColor,
             cardWidth = screenWidth * TAB_CARD_WIDTH_FRACTION,
-            previewAspectRatio = 0.55f,
+            // The page's own shape, which is what the previews were captured at.
+            previewAspectRatio =
+              if (pageBounds.height > 0f) pageBounds.width / pageBounds.height else 0.55f,
             maxPreviewHeight = screenHeight * 0.7f,
             bottomInset = 80.dp,
+            // The card has to land where the next window draws its page, below the status bar and
+            // above the toolbar, or the page jumps when that window takes over.
             expandTarget =
-              with(density) { Rect(0f, 0f, screenWidth.toPx(), (screenHeight - 80.dp).toPx()) },
+              pageBounds.takeIf { it.width > 0f && it.height > 0f }
+                ?: with(density) {
+                  Rect(0f, 0f, screenWidth.toPx(), (screenHeight - 80.dp).toPx())
+                },
             onDismiss = { overview = false },
             onSelect = { index ->
-              tabs.items.getOrNull(index)?.let { BrowserTabTasks.open(activity, it.id) }
-              overview = false
+              val selected = tabs.items.getOrNull(index)
+              if (selected == null || selected.id == tab.id) overview = false
+              else {
+                BrowserTabTasks.open(activity, selected.id)
+                overviewHandedOver = true
+              }
             },
             onCloseTab = { index ->
               tabs.items.getOrNull(index)?.let {
@@ -851,3 +897,6 @@ internal object BrowserEngine {
     }
   }
 }
+
+/** How long a picked overview card waits for its tab's window before the overview gives up. */
+private const val OVERVIEW_HANDOVER_TIMEOUT_MS = 1500L
