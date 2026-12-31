@@ -361,8 +361,8 @@ fun WallpaperBackground(
   /**
    * Whether a tap beside the system keys only puts them away. True on home, where the tap would
    * otherwise toggle the widgets behind the keys. The search overlay passes false: there a tap
-   * beside the field means "close", and making it hide the keys first left the field standing
-   * over the page until a second tap.
+   * beside the field means "close", and making it hide the keys first left the field standing over
+   * the page until a second tap.
    */
   tapPutsAwayKeysFirst: Boolean = true,
   savedUriResolved: Boolean = true,
