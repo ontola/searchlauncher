@@ -358,6 +358,13 @@ fun WallpaperBackground(
    * action: listening for a second tap holds every single tap back until the double-tap timeout.
    */
   doubleTapEnabled: Boolean = false,
+  /**
+   * Whether a tap beside the system keys only puts them away. True on home, where the tap would
+   * otherwise toggle the widgets behind the keys. The search overlay passes false: there a tap
+   * beside the field means "close", and making it hide the keys first left the field standing
+   * over the page until a second tap.
+   */
+  tapPutsAwayKeysFirst: Boolean = true,
   savedUriResolved: Boolean = true,
   /**
    * Measured favorites bar plus search chrome. Extra favorites rows grow this; a one-row guess left
@@ -458,14 +465,14 @@ fun WallpaperBackground(
             }
           }
         }
-        .pointerInput(doubleTapEnabled) {
+        .pointerInput(doubleTapEnabled, tapPutsAwayKeysFirst) {
           detectTapGestures(
             onDoubleTap =
               if (doubleTapEnabled) {
                 { currentOnGesture(com.searchlauncher.app.ui.HomeGesture.DoubleTap) }
               } else null,
             onTap = {
-              if (com.searchlauncher.app.ui.Ime.isVisible(hostView)) {
+              if (tapPutsAwayKeysFirst && com.searchlauncher.app.ui.Ime.isVisible(hostView)) {
                 // A tap beside the system keys puts them away first, as it does in most apps.
                 // Toggling the widgets in the same tap would change the screen behind them too.
                 com.searchlauncher.app.ui.Ime.hide(hostView)
