@@ -214,7 +214,12 @@ internal fun GeckoTabPreview(tab: BrowserTab, modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun GeckoSwipeDestination(swipe: GeckoChromeSwipe, background: Color) {
+internal fun GeckoSwipeDestination(
+  swipe: GeckoChromeSwipe,
+  background: Color,
+  /** Height of this tab's own toolbar, for a neighbour that has no toolbar picture yet. */
+  chromeHeightPx: Int,
+) {
   // Offset is read by the render layer only; don't recompose this full-screen image every frame.
   val direction by
     remember(swipe) {
@@ -239,13 +244,30 @@ internal fun GeckoSwipeDestination(swipe: GeckoChromeSwipe, background: Color) {
       }
     } else
       swipe.neighbour(direction)?.let { tab ->
-        Box(
+        // Laid out like the window that takes over: the page above its own toolbar, inside the
+        // same insets. The preview used to run down to the navigation bar with no toolbar, so at
+        // the hand-over the page's bottom was cut off and a toolbar appeared out of nowhere.
+        Column(
           Modifier.fillMaxSize()
             .background(Color(tab.frameColorArgb))
-            .statusBarsPadding()
-            .navigationBarsPadding()
+            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
         ) {
-          GeckoTabPreview(tab, Modifier.fillMaxSize())
+          Box(Modifier.weight(1f).fillMaxWidth().background(Color(tab.pageBackgroundArgb))) {
+            GeckoTabPreview(tab, Modifier.fillMaxSize())
+          }
+          val toolbar = tab.chromeSnapshot
+          if (toolbar != null && toolbar.width > 0 && toolbar.height > 0) {
+            Image(
+              toolbar,
+              null,
+              Modifier.fillMaxWidth().aspectRatio(toolbar.width.toFloat() / toolbar.height),
+              contentScale = ContentScale.FillBounds,
+            )
+          } else if (tab.installedApp == null && chromeHeightPx > 0) {
+            Spacer(
+              Modifier.fillMaxWidth().height(with(LocalDensity.current) { chromeHeightPx.toDp() })
+            )
+          }
         }
       }
   }
