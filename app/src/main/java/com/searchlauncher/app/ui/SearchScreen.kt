@@ -2192,9 +2192,14 @@ fun SearchScreen(
             onScrollInProgressChanged = { wallpaperInMotion = it },
             onGesture = ::performHomeGesture,
             pagerFollowsSwipes = teachBackgroundSwipe,
+            // The overlay (over a web page or another app) closes on a tap. Listening for a double
+            // tap there held every closing tap back by the double-tap timeout, and the keys going
+            // first meant a second tap; both read as the overlay lagging behind the finger.
             doubleTapEnabled =
-              gestureBindings[HomeGesture.DoubleTap]?.action?.let { it != GestureAction.Nothing }
-                ?: false,
+              !riseWithKeyboard &&
+                gestureBindings[HomeGesture.DoubleTap]?.action?.let { it != GestureAction.Nothing }
+                  ?: false,
+            tapPutsAwayKeysFirst = !riseWithKeyboard,
           )
 
           TutorialOverlay(
