@@ -24,7 +24,7 @@ class FeedbackReportTest {
         diagnostics = sample(),
       )
 
-    assertTrue(report!!.eventMessage.startsWith("The keyboard covers the first result"))
+    assertTrue(report!!.eventMessage.startsWith("Feedback: The keyboard covers the first result"))
     assertTrue(report.eventMessage.contains("device: Google Pixel 8 (google/shiba)"))
     assertTrue(report.eventMessage.contains("android: 14 (API 34) patch 2026-09-01"))
     assertTrue(report.eventMessage.contains("webview: 128.0.6613.88"))
@@ -40,7 +40,7 @@ class FeedbackReportTest {
   @Test
   fun emptyMessageUsesTheFallbackWhenGiven() {
     val report = FeedbackReport.build("  ", null, sample(), fallbackMessage = "Page report")
-    assertTrue(report!!.eventMessage.startsWith("Page report"))
+    assertTrue(report!!.eventMessage.startsWith("Feedback: Page report"))
     assertNull(FeedbackReport.build("  ", null, sample(), fallbackMessage = null))
   }
 
@@ -57,6 +57,18 @@ class FeedbackReportTest {
     assertTrue(report!!.eventMessage.length <= 4096)
     assertTrue(report.eventMessage.endsWith(sample().format()))
     assertTrue(report.eventMessage.contains("…"))
+    assertEquals("x".repeat(8000), report.fullText)
+  }
+
+  @Test
+  fun titleIsTheFirstLineAndTagsMarkFeedback() {
+    val report = FeedbackReport.build("Search is slow\nSecond line", null, sample())!!
+    assertTrue(
+      report.eventMessage.startsWith("Feedback: Search is slow\n\nSearch is slow\nSecond line")
+    )
+    assertEquals("feedback", report.tags["soort"])
+    assertEquals("android", report.tags["platform"])
+    assertEquals(sample().versionName, report.tags["versie"])
   }
 
   @Test

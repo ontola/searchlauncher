@@ -12,15 +12,13 @@ import com.searchlauncher.app.ui.browser.BrowserReloadLog
 import io.sentry.ScopeCallback
 import io.sentry.Sentry
 import io.sentry.SentryLevel
-import io.sentry.protocol.Feedback
 import io.sentry.protocol.SentryId
 import io.sentry.protocol.User
 
 /**
- * Crash reports already go to Sentry through the Sentry Android SDK. A normal event carries the
- * SDK's device, OS, and app context, while a feedback item carries the message, name, and email, so
- * feedback is sent as both: the event for the diagnostics, and a feedback item linked to it so the
- * address the user typed is attached.
+ * Feedback goes out as an ordinary info-level event with the Sentry SDK. Our GlitchTip stores
+ * Sentry's separate feedback items but never shows them, so there is no captureFeedback: the event
+ * carries the text, the device details and, only when the user typed one, the email as its user.
  */
 internal data class FeedbackDiagnostics(
   val versionName: String,
@@ -66,6 +64,9 @@ internal data class FeedbackDiagnostics(
   fun tags(): Map<String, String> =
     mapOf(
       "feedback" to "user",
+      "soort" to "feedback",
+      "versie" to tagValue(versionName),
+      "platform" to "android",
       "git_hash" to tagValue(gitHash),
       "android_release" to tagValue(androidRelease),
       "android_sdk" to sdkInt.toString(),
@@ -134,7 +135,10 @@ internal data class FeedbackDiagnostics(
 }
 
 internal data class FeedbackReport(
+  /** "Feedback: <first line>", then the text and the device block, at most [MESSAGE_LIMIT]. */
   val eventMessage: String,
+  /** The whole text as typed, never cut, sent as extra `feedback_text`. */
+  val fullText: String,
   val contactEmail: String?,
   val tags: Map<String, String>,
   val extras: Map<String, String>,
@@ -153,14 +157,17 @@ internal data class FeedbackReport(
       val details = diagnostics.format()
       val separator = "\n\n--\n"
       val roomForMessage = (MESSAGE_LIMIT - details.length - separator.length).coerceAtLeast(200)
-      val body =
-        if (message.length > roomForMessage) {
-          message.take(roomForMessage - 1).trimEnd() + "…"
-        } else {
-          message
-        }
+      val firstLine = message.lineSequence().first().trim()
+      val title =
+        "Feedback: " +
+          if (firstLine.length > TITLE_LIMIT) firstLine.take(TITLE_LIMIT - 1).trimEnd() + "…"
+          else firstLine
+      val head = title + "\n\n"
+      val room = (roomForMessage - head.length).coerceAtLeast(200)
+      val body = if (message.length > room) message.take(room - 1).trimEnd() + "…" else message
       return FeedbackReport(
-        eventMessage = (body + separator + details).take(MESSAGE_LIMIT),
+        eventMessage = (head + body + separator + details).take(MESSAGE_LIMIT),
+        fullText = message,
         contactEmail = email,
         tags = diagnostics.tags(),
         extras = diagnostics.extras(),
@@ -168,6 +175,7 @@ internal data class FeedbackReport(
     }
 
     private const val MESSAGE_LIMIT = 4096
+    private const val TITLE_LIMIT = 100
     private const val EMAIL_LIMIT = 254
   }
 }
@@ -182,7 +190,7 @@ internal object FeedbackReporter {
   /**
    * [extraTags] and [extraExtras] are added to the event, for reports sent from a particular screen
    * such as the browser's "Report a problem". The browser's reload and process-exit log goes along
-   * unless [includeBrowserLog] is false.
+   * unless [includeBrowserLog] is false. [screen] names where the report was sent from.
    */
   fun submit(
     context: Context,
@@ -192,6 +200,7 @@ internal object FeedbackReporter {
     extraTags: Map<String, String> = emptyMap(),
     extraExtras: Map<String, String> = emptyMap(),
     includeBrowserLog: Boolean = true,
+    screen: String = "settings",
   ): FeedbackResult {
     val diagnostics =
       runCatching { FeedbackDiagnostics.collect(context) }
@@ -214,6 +223,11 @@ internal object FeedbackReporter {
         report.extras.forEach { (key, value) -> scope.setExtra(key, value) }
         extraTags.forEach { (key, value) -> scope.setTag(key, tagValue(value)) }
         extraExtras.forEach { (key, value) -> scope.setExtra(key, value) }
+        scope.setTag("scherm", tagValue(screen))
+        scope.setExtra("feedback_text", report.fullText)
+        // Its own issue for every report: grouped by text, similar reports would disappear under
+        // one.
+        scope.setFingerprint(listOf("feedback", java.util.UUID.randomUUID().toString()))
         // Sent with every report: a reload is usually reported right after it happened.
         if (includeBrowserLog)
           runCatching {
@@ -224,12 +238,6 @@ internal object FeedbackReporter {
         report.contactEmail?.let { address -> scope.user = User().apply { email = address } }
       }
       val eventId = Sentry.captureMessage(report.eventMessage, SentryLevel.INFO, applyDetails)
-      if (eventId != SentryId.EMPTY_ID) {
-        val feedback = Feedback(report.eventMessage)
-        feedback.setContactEmail(report.contactEmail)
-        feedback.setAssociatedEventId(eventId)
-        Sentry.captureFeedback(feedback, null, applyDetails)
-      }
       Sentry.flush(15_000)
       if (!app.isConsentGranted()) {
         Sentry.close()
