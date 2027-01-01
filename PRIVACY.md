@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Last updated: September 2026**
+**Last updated: January 2027**
 
 This Privacy Policy describes how Ontola, the company behind SearchLauncher ("we", "us", or "our") collects, uses, and shares information when you use our mobile application.
 
@@ -36,7 +36,7 @@ Pages you open naturally contact the servers of the sites you are visiting, exac
 ### Error Logs and Diagnostics
 We collect error logs and crash reports to identify and fix issues in the application. This data helps us improve the stability and performance of the app.
 
-We use **Sentry** ([sentry.io](https://sentry.io), via the Sentry SDK) to collect this information. From version 0.1.18 on, reports are stored in Sentry's EU region, in Frankfurt, Germany. Earlier versions send them to Sentry's US region. The data collected involves:
+We collect this information with the Sentry SDK. From version 0.1.19 on, reports go to our own [GlitchTip](https://glitchtip.com) server at monitor.ontola.io, which Ontola runs at Hetzner in Germany. No third party receives them. Earlier versions send them to Sentry ([sentry.io](https://sentry.io)): 0.1.18 to Sentry's EU region in Frankfurt, Germany, and older versions to Sentry's US region. The data collected involves:
 - Stack traces of crashes
 - Device information (manufacturer, model, Android version, screen size, locale)
 - App version and build identifier

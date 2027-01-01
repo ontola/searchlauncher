@@ -177,8 +177,8 @@ class SearchLauncherApp : Application() {
   private fun initSentry() {
     if (!io.sentry.Sentry.isEnabled()) {
       io.sentry.android.core.SentryAndroid.init(this) { options ->
-        options.dsn =
-          "https://c8527e4e557f05fbf2d8f8e57a14952a@o4512674942418944.ingest.de.sentry.io/4512674946416720"
+        // Our own GlitchTip (monitor.ontola.io, Hetzner in Germany). It speaks the Sentry protocol.
+        options.dsn = "https://77ff6804077143e59633c85bc5028ba4@monitor.ontola.io/1"
         options.environment = if (BuildConfig.DEBUG) "debug" else "release"
         options.isSendDefaultPii = false
         options.release = "$packageName@${BuildConfig.VERSION_NAME}+${BuildConfig.VERSION_CODE}"

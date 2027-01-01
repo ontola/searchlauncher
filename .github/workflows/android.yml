@@ -14,7 +14,7 @@ jobs:
     env:
       SIGNING_KEY_STORE_BASE64: ${{ secrets.SIGNING_KEY_STORE_BASE64 }}
       # Only whether it is set; the token itself is passed to the one step that uploads.
-      HAS_SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN != '' }}
+      HAS_GLITCHTIP_AUTH_TOKEN: ${{ secrets.GLITCHTIP_AUTH_TOKEN != '' }}
 
     steps:
       - uses: actions/checkout@v4
@@ -93,19 +93,21 @@ jobs:
         run: ./gradlew bundleRelease
 
       # R8 writes the mapping as mapping.prt, a zip of one partition per class plus METADATA.
-      # Sentry wants a single mapping.txt, which is those partitions joined.
-      - name: Upload R8 mapping to Sentry
-        if: startsWith(github.ref, 'refs/tags/v') && env.HAS_SENTRY_AUTH_TOKEN == 'true' && env.SIGNING_KEY_STORE_BASE64 != ''
+      # Sentry's upload format wants a single mapping.txt, which is those partitions joined.
+      # Reports go to our own GlitchTip (monitor.ontola.io), which takes sentry-cli uploads.
+      # Without the GLITCHTIP_AUTH_TOKEN secret this step is skipped; the mapping stays in the
+      # searchlauncher-mapping artifact and can be uploaded later.
+      - name: Upload R8 mapping to GlitchTip
+        if: startsWith(github.ref, 'refs/tags/v') && env.HAS_GLITCHTIP_AUTH_TOKEN == 'true' && env.SIGNING_KEY_STORE_BASE64 != ''
         env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          # The ontola-eu organization lives in Sentry's EU region (Frankfurt).
-          SENTRY_URL: https://de.sentry.io
+          SENTRY_AUTH_TOKEN: ${{ secrets.GLITCHTIP_AUTH_TOKEN }}
+          SENTRY_URL: https://monitor.ontola.io
         run: |
           rm -rf /tmp/mapping-parts && mkdir /tmp/mapping-parts
           unzip -q app/build/outputs/mapping/release/mapping.prt -d /tmp/mapping-parts
           find /tmp/mapping-parts -type f ! -name METADATA -print0 | sort -z | xargs -0 cat > /tmp/mapping.txt
           npx --yes @sentry/cli@2.39.1 upload-proguard \
-            --org ontola-eu --project searchlauncher \
+            --org ontola --project searchlauncher \
             --uuid "$SENTRY_PROGUARD_UUID" /tmp/mapping.txt
 
       - name: Prepare Artifacts

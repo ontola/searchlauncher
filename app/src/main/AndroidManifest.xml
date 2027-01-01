@@ -65,7 +65,7 @@
 
 
 
-        <meta-data android:name="io.sentry.dsn" android:value="https://c8527e4e557f05fbf2d8f8e57a14952a@o4512674942418944.ingest.de.sentry.io/4512674946416720" />
+        <meta-data android:name="io.sentry.dsn" android:value="https://77ff6804077143e59633c85bc5028ba4@monitor.ontola.io/1" />
         <meta-data android:name="io.sentry.auto-init" android:value="false" />
 
         <service
