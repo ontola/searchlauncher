@@ -3,8 +3,8 @@ AntiFeatures:
     en-US: Search shortcuts and search suggestions query third-party services such
       as Google, YouTube and Wikipedia. They are optional and can be removed.
   Tracking:
-    en-US: Optional crash reporting to Sentry (sentry.io). It is off
-      until you opt in, and can be turned off again in Settings.
+    en-US: Optional crash reporting to Ontola's own GlitchTip server
+      (monitor.ontola.io). It is off until you opt in, and can be turned off again in Settings.
 Categories:
   - Launcher
   - System

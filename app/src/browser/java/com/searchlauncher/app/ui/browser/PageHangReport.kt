@@ -254,6 +254,7 @@ internal fun PageReportSheet(page: GeckoPage, privateMode: Boolean, onDismiss: (
                     extraTags = tags,
                     extraExtras = extras,
                     includeBrowserLog = includeState,
+                    screen = "browser",
                   )
                 }
               sending = false
