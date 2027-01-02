@@ -18,7 +18,8 @@ import io.sentry.protocol.User
 /**
  * Feedback goes out as an ordinary info-level event with the Sentry SDK. Our GlitchTip stores
  * Sentry's separate feedback items but never shows them, so there is no captureFeedback: the event
- * carries the text, the device details and, only when the user typed one, the email as its user.
+ * carries the text (in extras, never in the title), the device details and, only when the user
+ * typed one, the email as its user.
  */
 internal data class FeedbackDiagnostics(
   val versionName: String,
@@ -135,7 +136,10 @@ internal data class FeedbackDiagnostics(
 }
 
 internal data class FeedbackReport(
-  /** "Feedback: <first line>", then the text and the device block, at most [MESSAGE_LIMIT]. */
+  /**
+   * "Feedback (<screen>)", with none of the user's text: the title goes into GlitchTip's alert
+   * mail, which is sent through Postmark in the US.
+   */
   val eventMessage: String,
   /** The whole text as typed, never cut, sent as extra `feedback_text`. */
   val fullText: String,
@@ -150,32 +154,22 @@ internal data class FeedbackReport(
       diagnostics: FeedbackDiagnostics,
       /** Used when the user typed nothing; without one an empty message is refused. */
       fallbackMessage: String? = null,
+      /** Where the report was sent from, such as `settings` or `browser`. */
+      screen: String = "settings",
     ): FeedbackReport? {
       val message = userMessage.trim().ifEmpty { fallbackMessage?.trim().orEmpty() }
       if (message.isEmpty()) return null
       val email = contactEmail?.trim()?.take(EMAIL_LIMIT)?.ifEmpty { null }
-      val details = diagnostics.format()
-      val separator = "\n\n--\n"
-      val roomForMessage = (MESSAGE_LIMIT - details.length - separator.length).coerceAtLeast(200)
-      val firstLine = message.lineSequence().first().trim()
-      val title =
-        "Feedback: " +
-          if (firstLine.length > TITLE_LIMIT) firstLine.take(TITLE_LIMIT - 1).trimEnd() + "…"
-          else firstLine
-      val head = title + "\n\n"
-      val room = (roomForMessage - head.length).coerceAtLeast(200)
-      val body = if (message.length > room) message.take(room - 1).trimEnd() + "…" else message
+      val screenTag = tagValue(screen)
       return FeedbackReport(
-        eventMessage = (head + body + separator + details).take(MESSAGE_LIMIT),
+        eventMessage = "Feedback ($screenTag)",
         fullText = message,
         contactEmail = email,
-        tags = diagnostics.tags(),
-        extras = diagnostics.extras(),
+        tags = diagnostics.tags() + ("scherm" to screenTag),
+        extras = diagnostics.extras() + ("device_summary" to diagnostics.format()),
       )
     }
 
-    private const val MESSAGE_LIMIT = 4096
-    private const val TITLE_LIMIT = 100
     private const val EMAIL_LIMIT = 254
   }
 }
@@ -208,7 +202,7 @@ internal object FeedbackReporter {
           return FeedbackResult.Failed
         }
     val report =
-      FeedbackReport.build(userMessage, contactEmail, diagnostics, fallbackMessage)
+      FeedbackReport.build(userMessage, contactEmail, diagnostics, fallbackMessage, screen)
         ?: return FeedbackResult.Empty
     val app = context.applicationContext as SearchLauncherApp
     if (!Sentry.isEnabled()) {
@@ -223,7 +217,6 @@ internal object FeedbackReporter {
         report.extras.forEach { (key, value) -> scope.setExtra(key, value) }
         extraTags.forEach { (key, value) -> scope.setTag(key, tagValue(value)) }
         extraExtras.forEach { (key, value) -> scope.setExtra(key, value) }
-        scope.setTag("scherm", tagValue(screen))
         scope.setExtra("feedback_text", report.fullText)
         // Its own issue for every report: grouped by text, similar reports would disappear under
         // one.

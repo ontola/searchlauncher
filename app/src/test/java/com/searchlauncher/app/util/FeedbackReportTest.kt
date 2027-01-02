@@ -16,7 +16,7 @@ import org.robolectric.annotation.Config
 class FeedbackReportTest {
 
   @Test
-  fun reportKeepsTheMessageAndLeavesEmailOutOfTheBody() {
+  fun titleHoldsNoUserTextOrEmail() {
     val report =
       FeedbackReport.build(
         userMessage = "The keyboard covers the first result",
@@ -24,13 +24,13 @@ class FeedbackReportTest {
         diagnostics = sample(),
       )
 
-    assertTrue(report!!.eventMessage.startsWith("Feedback: The keyboard covers the first result"))
-    assertTrue(report.eventMessage.contains("device: Google Pixel 8 (google/shiba)"))
-    assertTrue(report.eventMessage.contains("android: 14 (API 34) patch 2026-09-01"))
-    assertTrue(report.eventMessage.contains("webview: 128.0.6613.88"))
-    assertTrue(report.eventMessage.contains("default launcher: true"))
-    assertFalse(report.eventMessage.contains("ada@example.com"))
+    assertEquals("Feedback (settings)", report!!.eventMessage)
+    assertEquals("The keyboard covers the first result", report.fullText)
     assertEquals("ada@example.com", report.contactEmail)
+    val summary = report.extras["device_summary"].orEmpty()
+    assertTrue(summary.contains("device: Google Pixel 8 (google/shiba)"))
+    assertTrue(summary.contains("android: 14 (API 34) patch 2026-09-01"))
+    assertFalse(summary.contains("ada@example.com"))
     assertEquals("Pixel 8", report.tags["device_model"])
     assertEquals("14", report.tags["android_release"])
     assertEquals("128.0.6613.88", report.extras["webview"])
@@ -39,8 +39,16 @@ class FeedbackReportTest {
 
   @Test
   fun emptyMessageUsesTheFallbackWhenGiven() {
-    val report = FeedbackReport.build("  ", null, sample(), fallbackMessage = "Page report")
-    assertTrue(report!!.eventMessage.startsWith("Feedback: Page report"))
+    val report =
+      FeedbackReport.build(
+        "  ",
+        null,
+        sample(),
+        fallbackMessage = "Page report",
+        screen = "browser",
+      )
+    assertEquals("Feedback (browser)", report!!.eventMessage)
+    assertEquals("Page report", report.fullText)
     assertNull(FeedbackReport.build("  ", null, sample(), fallbackMessage = null))
   }
 
@@ -52,22 +60,18 @@ class FeedbackReportTest {
   }
 
   @Test
-  fun longMessageKeepsTheDeviceBlock() {
+  fun longMessageIsKeptWhole() {
     val report = FeedbackReport.build("x".repeat(8000), null, sample())
-    assertTrue(report!!.eventMessage.length <= 4096)
-    assertTrue(report.eventMessage.endsWith(sample().format()))
-    assertTrue(report.eventMessage.contains("…"))
-    assertEquals("x".repeat(8000), report.fullText)
+    assertEquals("x".repeat(8000), report!!.fullText)
+    assertEquals("Feedback (settings)", report.eventMessage)
   }
 
   @Test
-  fun titleIsTheFirstLineAndTagsMarkFeedback() {
-    val report = FeedbackReport.build("Search is slow\nSecond line", null, sample())!!
-    assertTrue(
-      report.eventMessage.startsWith("Feedback: Search is slow\n\nSearch is slow\nSecond line")
-    )
+  fun tagsMarkFeedback() {
+    val report = FeedbackReport.build("Search is slow", null, sample(), screen = "browser")!!
     assertEquals("feedback", report.tags["soort"])
     assertEquals("android", report.tags["platform"])
+    assertEquals("browser", report.tags["scherm"])
     assertEquals(sample().versionName, report.tags["versie"])
   }
 
